@@ -5,7 +5,7 @@ Archivo de estado para Jimmy. Diseño en `docs/design.md`; plan aprobado el 2026
 
 ## Para retomar en otra sesión (actualizado 2026-12-09)
 
-- **Todo el código está escrito y probado con respuestas simuladas; nada se ha probado contra Decodo ni Google reales** porque el `.env` nuevo no existe todavía. 152 tests pasan; `ruff check .` y `mypy app` limpios. Nada está commiteado (regla de Jimmy: commit solo cuando lo pide; sin `Co-Authored-By: Claude`).
+- **Todo el código está escrito y probado con respuestas simuladas; nada se ha probado contra Decodo ni Google reales** porque el `.env` nuevo no existe todavía. 152 tests pasan; `ruff check .` y `mypy app` limpios. Subido a https://github.com/zinuhe/python-youtube-reader (commit `1f7817f`, rama `main`, cuenta personal zinuhe por el alias SSH `github-personal`). Regla de Jimmy: commit y push solo cuando lo pide; sin `Co-Authored-By: Claude`.
 - **Siguiente paso (el sondeo real, paso 3 del plan):** Jimmy copia `.env.example` a `.env` y pone `YOUTUBE_READER_DECODO_KEY` (la misma de review-finder) y `YOUTUBE_READER_GOOGLE_API_KEY` (crearla en Google Cloud Console, YouTube Data API v3). Con eso, un video corto: 2 peticiones de Decodo y 2 unidades de Google. Comparar las respuestas reales con lo que asumen `app/providers/decodo.py` y `google.py`, guardarlas recortadas en `tests/fixtures/` y ajustar los parsers si difieren.
 - Nunca leer ni imprimir el `.env`; en comandos usar variables.
 

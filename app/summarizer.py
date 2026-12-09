@@ -100,8 +100,10 @@ def format_comment(comment: Comment) -> str:
 def _header(content: VideoContent) -> str:
     info = content.info
     description = _one_line(info.description)[:MAX_DESCRIPTION_CHARS]
+    # Without the length a short clip reads to the model like a fragment of a longer video.
+    duration = f"Duración: {_one_line(info.duration)}\n" if info.duration else ""
     return (
-        f"Título: {_one_line(info.title)}\nCanal: {_one_line(info.channel)}\n"
+        f"Título: {_one_line(info.title)}\nCanal: {_one_line(info.channel)}\n{duration}"
         f"Descripción: {description or '(sin descripción)'}"
     )
 
@@ -112,6 +114,9 @@ def build_prompts(content: VideoContent) -> list[str]:
     if content.transcript:
         parts = split_text(_untag(content.transcript))
         total = len(parts)
+        if total == 1:
+            # "parte 1 de 1" made the model guess there was more video it had not seen.
+            return [f"{header}\nBase: transcripción completa.\n\n<datos>\n{parts[0]}\n</datos>"]
         return [
             f"{header}\nBase: transcripción, parte {n} de {total}.\n\n<datos>\n{part}\n</datos>"
             for n, part in enumerate(parts, 1)

@@ -3,8 +3,8 @@
 Two requests per video, both billed by Decodo when answered: ``youtube_metadata`` (title,
 description, counts, which subtitle languages exist) and ``youtube_subtitles`` (the transcript).
 Decodo has no comments template, so without a transcript the summary falls back to the title and
-description only, and says so. Field names come from Decodo's documentation and one real answer
-recorded in python-review-finder; a recorded answer of this app's own is still pending.
+description only, and says so. Field names come from Decodo's documentation and were checked
+against real answers (``tests/fixtures/decodo_*.json``).
 """
 
 import re
@@ -137,15 +137,19 @@ def parse_transcript(content: object, language: str | None = None) -> str | None
 
 
 def _track_text(track: object) -> str | None:
+    # The segments of one event are pieces of the same line (automatic tracks split words and
+    # carry their own spaces), but one event ends where the next begins with no space between.
     events = track.get("events") if isinstance(track, dict) else None
-    pieces: list[str] = []
+    lines: list[str] = []
     for event in events if isinstance(events, list) else []:
         segs = event.get("segs") if isinstance(event, dict) else None
-        for seg in segs if isinstance(segs, list) else []:
-            utf8 = seg.get("utf8") if isinstance(seg, dict) else None
-            if isinstance(utf8, str):
-                pieces.append(utf8)
-    text = " ".join("".join(pieces).split())
+        pieces = [
+            seg["utf8"]
+            for seg in (segs if isinstance(segs, list) else [])
+            if isinstance(seg, dict) and isinstance(seg.get("utf8"), str)
+        ]
+        lines.append("".join(pieces))
+    text = " ".join(" ".join(lines).split())
     return text or None
 
 

@@ -6,8 +6,9 @@ model (Ollama + PydanticAI). After each read the page shows what the chosen prov
 
 The page is plain HTML and CSS (no JavaScript); while a video is being read it refreshes itself.
 
-> **Status (2026-12-09):** all the code is written and tested with simulated answers (152 tests).
-> Nothing has been run against the real Decodo or Google yet: that needs the two keys in `.env`.
+> **Status (2026-12-09):** all the code is written and tested (154 tests). **Decodo has been read
+> for real** (a short video, with summary, cache and spend checked); its answers are recorded in
+> `tests/fixtures/`. **Google is still untested**: it needs `YOUTUBE_READER_GOOGLE_API_KEY`.
 > Start with "Moving to another computer" below, which ends with that first real run.
 
 ## Contents
@@ -122,9 +123,9 @@ to be copied: the code is in git, and the keys, cache and usage counts are per m
    ```bash
    .venv/bin/python -c "from app.config import get_settings; s = get_settings(); print('decodo key', 'set' if s.decodo_key else 'missing'); print('google key', 'set' if s.google_api_key else 'missing')"
    ```
-5. **Check the install:** `.venv/bin/pytest -q` (152 tests, no network, no model) and
+5. **Check the install:** `.venv/bin/pytest -q` (154 tests, no network, no model) and
    `.venv/bin/youtube-reader usage` (both counts start at 0 on a new machine).
-6. **First real run (still pending: nothing has touched the real providers yet).** Use a short
+6. **First real run (done for Decodo on 2026-12-09; Google still pending).** Use a short
    video that has captions:
    ```bash
    .venv/bin/youtube-reader web
@@ -235,7 +236,7 @@ app/
     app.py           FastAPI: form, job and result pages
     templates/       base, form, job, result, error (Jinja2, autoescaped)
     static/style.css light and dark theme, one column
-tests/               152 tests; fakes.py has the doubles shared by reader, jobs and web tests
+tests/               154 tests; fakes.py has the doubles shared by reader, jobs and web tests
 docs/design.md       the design and why
 docs/ESTADO.md       status, decisions and next steps (in Spanish)
 ```
@@ -251,10 +252,10 @@ docs/ESTADO.md       status, decisions and next steps (in Spanish)
 - Tests never touch the network or a real model: `tests/conftest.py` blocks model requests and
   isolates `.env` and `YOUTUBE_READER_*` variables, so your real keys are never read.
 - The providers are tested with `httpx.MockTransport` and the model with PydanticAI's
-  `FunctionModel`. The Google and Decodo answers in the tests are **hand-made from each
-  provider's documentation** (the subtitles shape also from an answer recorded in
-  python-review-finder), not recorded from this app: replace them with trimmed real answers in
-  `tests/fixtures/` after the first real run.
+  `FunctionModel`. Most provider answers in the tests are hand-made to cover edge cases; the
+  Decodo ones in `tests/fixtures/` were recorded from the real service (trimmed). The Google
+  answers are still **hand-made from its documentation**: add trimmed real ones to
+  `tests/fixtures/` after its first real run.
 - Every fix gets a test that fails on the old code. A mutation pass (20 changes to the code: key
   in the URL, caps not enforced, failed tasks billed, `Host` and `Origin` unchecked, HTML not
   escaped, parts not merged, and so on) was run once and every mutation made a test fail.
@@ -297,13 +298,11 @@ docs/ESTADO.md       status, decisions and next steps (in Spanish)
 
 ## Known limits
 
-- **Not yet run against the real providers.** The Decodo metadata fields come from Decodo's
-  documentation (`help.decodo.com`: `title`, `uploader`, `description`, `upload_date`, `duration`,
-  `view_count`, `like_count`, `comment_count`, `thumbnails`, `is_transcript_available` and the
-  subtitle language lists); the subtitles shape (`auto_generated` or `uploader_provided`, then a
-  language, then `events[].segs[].utf8`) comes from an answer recorded in python-review-finder.
-  Decodo's page for the `youtube_subtitles` target is marked deprecated (it points to a migration
-  guide), so that request is the likeliest to need a change.
+- **Google not yet run against the real API.** Its answers in the tests come from the API's
+  documentation. Decodo was checked for real on 2026-12-09 with a short video that has captions
+  written by the uploader; an automatic track (`auto_generated`) and a long video are still
+  unchecked. Decodo's page for the `youtube_subtitles` target is marked deprecated (it points to
+  a migration guide), so that request may need a change some day.
 - **Google gives no transcript**, so its summary is shallower: it knows only what the title,
   description and top comments say, and it is told so.
 - **Decodo gives no comments.**

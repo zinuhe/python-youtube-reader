@@ -1,7 +1,7 @@
-"""The Decodo client and provider against hand-made answers shaped like Decodo's documentation.
+"""The Decodo client and provider, against hand-made answers and trimmed real ones.
 
-No recorded answer of this app exists yet (that needs a real key): the metadata shape comes from
-Decodo's docs and the subtitles shape from the answer python-review-finder recorded.
+The hand-made answers cover the edge cases; ``tests/fixtures/decodo_*.json`` were recorded from
+Decodo on 2026-12-09 ("Me at the zoo", with ``formats`` and most thumbnails cut out).
 """
 
 import json
@@ -26,6 +26,7 @@ from app.usage import UsageLedger
 
 KEY = "decodo-secret-key-123"
 VIDEO_ID = "dQw4w9WgXcQ"
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def wrap(content: object) -> dict[str, object]:
@@ -183,6 +184,30 @@ async def test_reads_the_metadata_and_the_transcript(tmp_path: Path) -> None:
     assert content.transcript == "We're no strangers to love"
     assert content.basis is Basis.TRANSCRIPT
     assert content.complete
+
+
+async def test_reads_real_recorded_answers(tmp_path: Path) -> None:
+    def recorded(request: httpx.Request) -> httpx.Response:
+        target = json.loads(request.content)["target"]
+        name = "decodo_metadata.json" if target == "youtube_metadata" else "decodo_subtitles.json"
+        return httpx.Response(200, json=json.loads((FIXTURES / name).read_text()))
+
+    requests: list[httpx.Request] = []
+    provider, _ = build(tmp_path, recorded, requests=requests)
+    content = await provider.read("jNQXAC9IVRw")
+    assert content.info.title == "Me at the zoo"
+    assert content.info.channel == "jawed"
+    assert content.info.published == "2005-04-24"
+    assert content.info.duration == "0:19"
+    assert content.info.views == 450_750_693
+    assert bodies(requests)[1]["subtitle_origin"] == "uploader_provided"
+    assert bodies(requests)[1]["language_code"] == "en"
+    # Each event is one caption line: the end of one and the start of the next are two words.
+    assert content.transcript is not None
+    assert content.transcript.startswith(
+        "All right, so here we are, in front of the elephants the cool thing"
+    )
+    assert "long trunks and that's cool" in content.transcript
 
 
 async def test_two_requests_are_counted_and_billed(tmp_path: Path) -> None:

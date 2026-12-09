@@ -101,6 +101,19 @@ def test_a_transcript_prompt_says_which_part_it_is() -> None:
     assert all("A talk" in p and "<datos>" in p for p in prompts)
 
 
+def test_a_short_transcript_is_called_complete_and_the_duration_is_given() -> None:
+    # Recorded: with "parte 1 de 1" and no duration, the model called a 19-second video
+    # "part of a longer video".
+    timed = INFO.model_copy(update={"duration": "0:19"})
+    video = content("hola").model_copy(update={"info": timed})
+    [prompt] = build_prompts(video)
+    assert "Duración: 0:19" in prompt
+    assert "transcripción completa" in prompt
+    assert "parte" not in prompt
+    [without] = build_prompts(content("hola"))
+    assert "Duración" not in without
+
+
 def test_without_a_transcript_the_prompt_says_the_video_was_not_seen() -> None:
     [prompt] = build_prompts(content(comments=[Comment(author="Ana", text="Nice", likes=3)]))
     assert "NO tienes la transcripción" in prompt

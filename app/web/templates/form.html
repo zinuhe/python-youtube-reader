@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block body %}
+{% if message %}<p class="notice error" role="alert">{{ message }}</p>{% endif %}
+<form method="post" action="/read">
+  <label for="url">Link del video de YouTube</label>
+  <input id="url" name="url" type="url" required placeholder="https://www.youtube.com/watch?v=..." value="{{ url }}">
+
+  <fieldset>
+    <legend>Proveedor</legend>
+    {% for p in providers %}
+    <label class="choice">
+      <input type="radio" name="provider" value="{{ p.value }}"{% if p == chosen %} checked{% endif %}>
+      <span>
+        <strong>{{ names[p] }}</strong>
+        {% if p.value == "decodo" %}
+        <small>Lee la transcripción completa. Gasta peticiones de tu plan de Decodo (2 por video).</small>
+        {% else %}
+        <small>Lee título, descripción y comentarios principales; la API no entrega transcripciones. Gasta 2 unidades de la cuota diaria.</small>
+        {% endif %}
+      </span>
+    </label>
+    {% endfor %}
+  </fieldset>
+
+  <label class="check"><input type="checkbox" name="no_cache" value="1"> Ignorar la caché (vuelve a gastar)</label>
+  <button type="submit">Leer el video</button>
+</form>
+{% endblock %}

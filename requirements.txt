@@ -1,0 +1,9 @@
+pydantic
+pydantic-settings
+pydantic-ai-slim[openai]
+httpx
+typer
+fastapi
+jinja2
+uvicorn
+python-multipart

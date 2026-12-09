@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block head %}{% if job.status.value == "running" %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% block body %}
+<p class="muted">{{ job.url }} · {{ names[job.provider] }}</p>
+{% if job.status.value == "running" %}
+<p class="notice">Trabajando… esta página se actualiza sola (con un video largo tarda varios minutos).</p>
+{% else %}
+<p class="notice error" role="alert">No se pudo leer el video: {{ job.error }}</p>
+{% endif %}
+<p><a href="/">Leer otro video</a></p>
+{% endblock %}

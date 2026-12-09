@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ result.content.info.title }} · youtube-reader{% endblock %}
+{% block body %}
+{% set info = result.content.info %}
+{% set spend = result.spend %}
+<article>
+  <header class="video">
+    {% if info.thumbnail_url and info.thumbnail_url.startswith("https://") %}
+    <img src="{{ info.thumbnail_url }}" alt="" width="240" loading="lazy">
+    {% endif %}
+    <div>
+      <h2><a href="{{ info.url }}" rel="noopener noreferrer">{{ info.title }}</a></h2>
+      <p class="muted">
+        {{ info.channel }}
+        {% if info.published %} · {{ info.published }}{% endif %}
+        {% if info.duration %} · {{ info.duration }}{% endif %}
+        {% if info.views is not none %} · {{ info.views | num }} vistas{% endif %}
+        {% if info.likes is not none %} · {{ info.likes | num }} me gusta{% endif %}
+      </p>
+    </div>
+  </header>
+
+  <p class="basis {{ result.content.basis.value }}">
+    {% if result.content.basis.value == "transcript" %}
+    Resumen basado en la transcripción del video.
+    {% else %}
+    Resumen basado solo en la descripción y los comentarios: no se vio el contenido del video.
+    {% endif %}
+  </p>
+  {% for note in result.content.notes %}<p class="notice">{{ note }}</p>{% endfor %}
+
+  {% if result.summary %}
+  <section>
+    <h3>Resumen</h3>
+    <p>{{ result.summary.summary }}</p>
+    <h3>Puntos clave</h3>
+    <ul>{% for point in result.summary.key_points %}<li>{{ point }}</li>{% endfor %}</ul>
+    {% if result.summary.topics %}
+    <h3>Temas</h3>
+    <ul class="topics">{% for topic in result.summary.topics %}<li>{{ topic }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  {% else %}
+  <p class="notice error" role="alert">{{ result.summary_error }}</p>
+  {% endif %}
+</article>
+
+<section class="spend" aria-labelledby="spend-title">
+  <h3 id="spend-title">Gasto de {{ names[spend.provider] }}</h3>
+  <dl>
+    <dt>Esta operación</dt>
+    <dd>{{ spend.this_operation | num }} {{ spend.unit }}{% if result.from_cache %} (salió de la caché){% endif %}</dd>
+    <dt>{% if spend.provider.value == "google" %}Hoy ({{ spend.period_label }}, hora del Pacífico){% else %}Este mes ({{ spend.period_label }}){% endif %}</dt>
+    <dd>{{ spend.period_total | num }} de {{ spend.cap | num }} · quedan {{ spend.remaining | num }}</dd>
+  </dl>
+  <p class="muted">Es un conteo local y aproximado; la cifra real está en {% if spend.provider.value == "google" %}Google Cloud Console{% else %}el panel de Decodo{% endif %}.</p>
+</section>
+<p><a href="/">Leer otro video</a></p>
+{% endblock %}

@@ -15,8 +15,6 @@ written by an LLM that runs on your own machine.**
 ![mypy strict](https://img.shields.io/badge/types-mypy%20strict-2A6DB2)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-<img src="docs/images/detailed-summary.png" alt="A detailed summary: the overall summary, the verdict and notes per chapter linked to their minute" width="820">
-
 </div>
 
 Paste a link, pick how deep and in which language, and a local model (Qwen3 14B through
@@ -70,13 +68,13 @@ lands in a searchable history and exports to Markdown, ready for Obsidian.
 
 ## Screenshots
 
-The detailed summary above opens with the overall summary, the verdict and one section per
-chapter, each linked to its minute. Below the chapters come every concrete fact the video
-mentions and what it praises and criticizes:
+A detailed summary opens with the overall summary, the verdict and one section per chapter,
+each linked to its minute; below the chapters come every concrete fact the video mentions and
+what it praises and criticizes. Click an image to see it full size.
 
-| Pick the source, depth and language | Facts, pros and cons |
-|---|---|
-| <img src="docs/images/form.png" alt="The form: link, provider, level of detail and language" width="400"> | <img src="docs/images/facts-pros-cons.png" alt="Facts, pros and cons extracted from the video" width="400"> |
+| Pick the source, depth and language | Summary, verdict and chapters | Facts, pros and cons |
+|---|---|---|
+| <img src="docs/images/form.png" alt="The form: link, provider, level of detail and language" width="280"> | <img src="docs/images/detailed-summary.png" alt="A detailed summary: the overall summary, the verdict and notes per chapter linked to their minute" width="280"> | <img src="docs/images/facts-pros-cons.png" alt="Facts, pros and cons extracted from the video" width="280"> |
 
 The example is a 15-minute product review, summarized in English by `qwen3:14b` in about two
 minutes.

@@ -10,7 +10,7 @@ from app.history import HistoryStore
 from app.reader import VideoReader
 from app.web.app import create_app
 
-app = typer.Typer(help="Read a YouTube video and summarize it in Spanish with a local model.")
+app = typer.Typer(help="YouTube Summarizer: summarize YouTube videos with a local model.")
 HOST = "127.0.0.1"
 
 

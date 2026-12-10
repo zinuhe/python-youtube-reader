@@ -98,7 +98,7 @@ class VideoContent(Frozen):
 
 
 class VideoSummary(Frozen):
-    """What the model produces, in Spanish."""
+    """What the model produces, in the language asked for."""
 
     summary: str
     key_points: list[str] = Field(min_length=1)

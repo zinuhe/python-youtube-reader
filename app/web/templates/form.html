@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block body %}
+<p class="intro">Paste a YouTube link and get the video's details plus a summary written by a local AI model: a short overview, or detailed notes chapter by chapter with the key facts, the pros and cons and the verdict, in the language you choose. Every summary is saved in the <a href="/history">history</a>, where you can search it, summarize it again or export it as a Markdown note (for Obsidian, for example).</p>
 {% if message %}<p class="notice error" role="alert">{{ message }}</p>{% endif %}
 <form method="post" action="/read">
   <label for="url">YouTube video link</label>

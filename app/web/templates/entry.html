@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ result.content.info.title }} · History · youtube-reader{% endblock %}
+{% block title %}{{ result.content.info.title }} · History · YouTube Summarizer{% endblock %}
 {% block body %}
 <p class="muted"><a href="/history">← History</a> · Read on {{ entry.created_at | when }} with {{ names[result.content.provider] }} · {{ levels[result.detail] }} · {{ languages[result.language] }}
   · used {{ result.spend.this_operation | num }} {{ units[result.spend.provider] }}{% if result.from_history %} (summarized from the history){% elif result.from_cache %} (from the cache){% endif %}</p>

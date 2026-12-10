@@ -453,3 +453,13 @@ def test_summarizing_again_can_change_the_language(client: TestClient) -> None:
     assert 'lang="es"' in finished(client, without.headers["location"])
     bad = client.post("/history/1/summarize", data={"detail": "brief", "language": "xx"})
     assert bad.status_code == 400
+
+
+def test_the_form_starts_with_what_the_tool_does(client: TestClient) -> None:
+    text = client.get("/").text
+    intro = text.index('class="intro"')
+    assert intro < text.index("<form")
+    assert "summary written by a local AI model" in text
+    assert "this computer" not in text
+    assert "<title>YouTube Summarizer</title>" in text
+    assert '<h1><a href="/">YouTube Summarizer</a></h1>' in text

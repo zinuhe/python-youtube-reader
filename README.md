@@ -238,7 +238,7 @@ app/
     app.py           FastAPI: form, job and result pages
     templates/       base, form, job, result, error (Jinja2, autoescaped)
     static/style.css light and dark theme, one column
-tests/               225 tests; fakes.py has the doubles shared by reader, jobs and web tests
+tests/               226 tests; fakes.py has the doubles shared by reader, jobs and web tests
 ```
 
 ## Development

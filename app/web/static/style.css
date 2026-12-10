@@ -98,3 +98,4 @@ button.danger { background: var(--err-fg); }
 code { font-size: .9em; }
 #language { display: block; width: 100%; }
 .hint { margin: .3rem 0 1rem; font-size: .9rem; }
+.intro { margin: 0 0 .5rem; color: var(--muted); line-height: 1.5; }

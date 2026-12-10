@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {% block head %}{% endblock %}
 <title>{% block title %}YouTube Summarizer{% endblock %}</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <main>
-<header class="top"><h1><a href="/">YouTube Summarizer</a></h1><nav><a href="/">Read</a> <a href="/history">History</a></nav></header>
+<header class="top"><h1><a href="/"><img src="/static/icon.svg" alt="" width="28" height="28" class="logo">YouTube Summarizer</a></h1><nav><a href="/">Read</a> <a href="/history">History</a></nav></header>
 {% block body %}{% endblock %}
 </main>
 </body>

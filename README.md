@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="app/web/static/icon.svg" alt="" width="96">
+
 # YouTube Summarizer
 
 **Turn any YouTube video into chapter-by-chapter notes, key facts, pros and cons and a verdict,
@@ -63,7 +65,7 @@ lands in a searchable history and exports to Markdown, ready for Obsidian.
   for 7 days, and shows what each read cost.
 - **Small and private web UI.** FastAPI and plain HTML/CSS, no JavaScript, listening on
   `127.0.0.1` only.
-- **Well tested.** 226 tests that never touch the network or a real model, `mypy --strict`,
+- **Well tested.** 227 tests that never touch the network or a real model, `mypy --strict`,
   `ruff`, CI on Linux and macOS.
 
 ## Screenshots
@@ -291,8 +293,8 @@ app/
   usage.py           local count of requests and quota units
   config.py          settings (pydantic-settings, .env)
   cli.py             `youtube-reader web` and `youtube-reader usage`
-  web/               FastAPI app, Jinja2 templates, CSS (light and dark)
-tests/               226 tests; fakes.py has the shared test doubles
+  web/               FastAPI app, Jinja2 templates, CSS (light and dark), the icon
+tests/               227 tests; fakes.py has the shared test doubles
 Modelfile            qwen3:14b with a 16k context window
 ```
 

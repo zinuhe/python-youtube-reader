@@ -29,7 +29,7 @@ youtube-reader = "app.cli:app"
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["web/templates/*.html", "web/static/*.css"]
+app = ["web/templates/*.html", "web/static/*.css", "web/static/*.svg", "web/static/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

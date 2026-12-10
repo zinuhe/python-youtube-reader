@@ -462,4 +462,17 @@ def test_the_form_starts_with_what_the_tool_does(client: TestClient) -> None:
     assert "summary written by a local AI model" in text
     assert "this computer" not in text
     assert "<title>YouTube Summarizer</title>" in text
-    assert '<h1><a href="/">YouTube Summarizer</a></h1>' in text
+    assert "YouTube Summarizer</a></h1>" in text
+
+
+def test_every_page_has_the_icon(client: TestClient) -> None:
+    for page in ("/", "/history"):
+        text = client.get(page).text
+        assert '<link rel="icon" href="/static/icon.svg" type="image/svg+xml">' in text
+        assert 'href="/static/apple-touch-icon.png"' in text
+        assert '<img src="/static/icon.svg"' in text
+    svg = client.get("/static/icon.svg")
+    assert svg.status_code == 200
+    assert svg.headers["content-type"].startswith("image/svg+xml")
+    png = client.get("/static/apple-touch-icon.png")
+    assert png.status_code == 200 and png.content.startswith(b"\x89PNG")

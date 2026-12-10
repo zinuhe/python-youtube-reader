@@ -16,6 +16,27 @@ class Basis(StrEnum):
     DESCRIPTION_AND_COMMENTS = "description_and_comments"
 
 
+class Detail(StrEnum):
+    """How much the summary says: a short overview or notes section by section."""
+
+    BRIEF = "breve"
+    DETAILED = "detallado"
+
+
+class Chapter(Frozen):
+    """A chapter the uploader marked in the video: where it starts (seconds) and its title."""
+
+    start: int
+    title: str
+
+
+class Cue(Frozen):
+    """One caption line and the second it starts at."""
+
+    start: int
+    text: str
+
+
 class VideoInfo(Frozen):
     id: str
     title: str
@@ -29,6 +50,7 @@ class VideoInfo(Frozen):
     comment_count: int | None = None
     duration: str | None = None
     thumbnail_url: str | None = None
+    chapters: list[Chapter] = []
 
 
 class Comment(Frozen):
@@ -43,6 +65,9 @@ class VideoContent(Frozen):
     provider: Provider
     info: VideoInfo
     transcript: str | None = None
+    # The transcript line by line with its time, to cut it by chapter. Empty when the provider
+    # gives no timing (Google) or the read was cached before cues were kept.
+    cues: list[Cue] = []
     comments: list[Comment] = []
     # Requests (Decodo) or quota units (Google) this read used.
     spent: int = 0
@@ -64,6 +89,26 @@ class VideoSummary(Frozen):
     topics: list[str] = []
 
 
+class Section(Frozen):
+    """One part of a detailed summary; ``start`` (seconds) when it is one of the chapters."""
+
+    title: str
+    body: str
+    start: int | None = None
+
+
+class DetailedSummary(Frozen):
+    """Notes section by section, the concrete facts, what the video praises and criticizes."""
+
+    summary: str
+    sections: list[Section] = Field(min_length=1)
+    facts: list[str] = []
+    pros: list[str] = []
+    cons: list[str] = []
+    verdict: str = ""
+    topics: list[str] = []
+
+
 class Spend(Frozen):
     """What the chosen provider has cost: this operation and the current period (local count)."""
 
@@ -81,8 +126,13 @@ class Spend(Frozen):
 
 class ReadResult(Frozen):
     content: VideoContent
+    detail: Detail = Detail.BRIEF
+    # The one that matches ``detail``; neither when the model failed.
     summary: VideoSummary | None = None
+    detailed: DetailedSummary | None = None
     # Why there is no summary (shown instead of it); None when there is one.
     summary_error: str | None = None
     spend: Spend
     from_cache: bool = False
+    # Summarized again from a read kept in the history: nothing was asked to the provider.
+    from_history: bool = False

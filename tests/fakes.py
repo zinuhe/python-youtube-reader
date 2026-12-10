@@ -1,6 +1,7 @@
 """Doubles shared by the reader, jobs and web tests."""
 
 import json
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,6 +12,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from app.cache import FileCache
 from app.config import Provider, Settings
 from app.errors import SourceError
+from app.history import HistoryStore
 from app.jobs import ReaderFactory
 from app.models import Comment, VideoContent, VideoInfo
 from app.providers.base import VideoProvider
@@ -66,9 +68,30 @@ class FakeProvider(VideoProvider):
         return self._content
 
 
-def good_model(summary: str = "Es una charla.") -> FunctionModel:
+def good_model(summary: str = "Es una charla.", text: str = "") -> FunctionModel:
+    """Answers whichever output is asked: a brief summary, notes on a part, or the synthesis.
+
+    ``text`` goes into the notes, to check how the page shows what the model wrote.
+    """
+
     def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
-        output = {"summary": summary, "key_points": ["Uno", "Dos"], "topics": ["tema"]}
+        fields = info.output_tools[0].parameters_json_schema["properties"]
+        output: dict[str, object]
+        if "sections" in fields:
+            blocks = len(re.findall(r"\[Bloque \d+\]", str(messages[0])))
+            output = {
+                "sections": [
+                    {"title": f"Sección {n}{text}", "body": f"Notas {n}."}
+                    for n in range(1, max(blocks, 2) + 1)
+                ],
+                "facts": [f"Cuesta 999 dólares{text}"],
+                "pros": ["Barato"],
+                "cons": ["Cables ásperos"],
+            }
+        elif "verdict" in fields:
+            output = {"summary": summary, "verdict": "Vale la pena.", "topics": ["tema"]}
+        else:
+            output = {"summary": summary, "key_points": ["Uno", "Dos"], "topics": ["tema"]}
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, json.dumps(output))])
 
     return FunctionModel(fn)
@@ -98,12 +121,18 @@ def make_reader(
     return VideoReader(provider, summarizer, file_cache), provider
 
 
-def fake_factory(tmp_path: Path, provider: FakeProvider | None = None) -> ReaderFactory:
+def fake_factory(
+    tmp_path: Path, provider: FakeProvider | None = None, model: FunctionModel | None = None
+) -> ReaderFactory:
     """A ReaderFactory that always gives the same fake-backed reader."""
-    reader, _ = make_reader(tmp_path, provider)
+    reader, _ = make_reader(tmp_path, provider, model)
 
     @asynccontextmanager
     async def factory(_: Provider) -> AsyncIterator[VideoReader]:
         yield reader
 
     return factory
+
+
+def make_history(tmp_path: Path) -> HistoryStore:
+    return HistoryStore(tmp_path / "history.db")

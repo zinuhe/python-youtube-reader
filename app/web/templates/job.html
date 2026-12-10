@@ -3,7 +3,7 @@
 {% block body %}
 <p class="muted">{{ job.url }} · {{ names[job.provider] }}</p>
 {% if job.status.value == "running" %}
-<p class="notice">Trabajando… esta página se actualiza sola (con un video largo tarda varios minutos).</p>
+<p class="notice">Trabajando… esta página se actualiza sola ({% if job.detail.value == "detallado" %}el resumen detallado tarda unos minutos{% else %}con un video largo tarda varios minutos{% endif %}).</p>
 {% else %}
 <p class="notice error" role="alert">No se pudo leer el video: {{ job.error }}</p>
 {% endif %}

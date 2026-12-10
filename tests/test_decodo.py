@@ -19,6 +19,7 @@ from app.models import Basis
 from app.providers.decodo import (
     DecodoProvider,
     format_seconds,
+    parse_metadata,
     parse_transcript,
     subtitle_request,
 )
@@ -208,6 +209,32 @@ async def test_reads_real_recorded_answers(tmp_path: Path) -> None:
         "All right, so here we are, in front of the elephants the cool thing"
     )
     assert "long trunks and that's cool" in content.transcript
+    assert [(c.start, c.title) for c in content.info.chapters] == [
+        (0, "Intro"),
+        (5, "The cool thing"),
+        (17, "End"),
+    ]
+    assert [c.start for c in content.cues] == [1, 5, 7, 12, 14, 16]
+    assert content.cues[0].text == "All right, so here we are, in front of the elephants"
+    assert content.transcript == " ".join(c.text for c in content.cues)
+
+
+def test_chapters_are_sorted_and_bad_or_single_ones_are_dropped() -> None:
+    def chapters(value: object) -> list[tuple[int, str]]:
+        meta = {"title": "T", "chapters": value}
+        info, _ = parse_metadata(VIDEO_ID, {"results": meta})
+        return [(c.start, c.title) for c in info.chapters]
+
+    raw = [
+        {"start_time": 60.5, "title": "Dos"},
+        {"start_time": 0, "title": "Uno"},
+        {"start_time": "x", "title": "Mal"},
+        {"start_time": 90, "title": ""},
+        "nope",
+    ]
+    assert chapters(raw) == [(0, "Uno"), (60, "Dos")]
+    assert chapters([{"start_time": 0, "title": "Todo"}]) == []
+    assert chapters(None) == []
 
 
 async def test_two_requests_are_counted_and_billed(tmp_path: Path) -> None:

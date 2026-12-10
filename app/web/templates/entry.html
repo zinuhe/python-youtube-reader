@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ result.content.info.title }} · Historial · youtube-reader{% endblock %}
+{% block body %}
+<p class="muted"><a href="/historial">← Historial</a> · Leído el {{ entry.created_at | when }} con {{ names[result.content.provider] }} · {{ "Detallado" if result.detail.value == "detallado" else "Breve" }}
+  · gastó {{ result.spend.this_operation | num }} {{ result.spend.unit }}{% if result.from_history %} (resumido desde el historial){% elif result.from_cache %} (de la caché){% endif %}</p>
+{% if exported and entry.obsidian_note %}<p class="notice saved" role="status">Nota creada en Obsidian: {{ entry.obsidian_note }}</p>{% endif %}
+{% include "_summary.html" %}
+
+<section class="actions" aria-label="Acciones">
+  <h3>Obsidian</h3>
+  {% if entry.obsidian_note %}
+  <p>Exportado como <strong>{{ entry.obsidian_note }}</strong>. No se vuelve a escribir para no pisar lo que edites en Obsidian.</p>
+  {% elif obsidian %}
+  <form method="post" action="/historial/{{ entry.id }}/obsidian"><button type="submit">Crear nota en Obsidian</button></form>
+  {% else %}
+  <p class="muted">Para crear la nota directo en tu vault, define <code>YOUTUBE_READER_OBSIDIAN_DIR</code> en el <code>.env</code> con la carpeta y reinicia el servidor.</p>
+  {% endif %}
+  <p><a href="/historial/{{ entry.id }}/nota.md">Descargar la nota (.md)</a></p>
+
+  <h3>Resumir de nuevo</h3>
+  <p class="muted">Usa lo que se leyó entonces: no gasta {{ result.spend.unit }}.</p>
+  <form method="post" action="/historial/{{ entry.id }}/resumir" class="row">
+    {% for d in details %}
+    <button type="submit" name="detail" value="{{ d.value }}"{% if d.value == "breve" %} class="secondary"{% endif %}>{{ "Breve" if d.value == "breve" else "Detallado" }}</button>
+    {% endfor %}
+  </form>
+
+  <h3>Borrar</h3>
+  <p><a href="/historial/{{ entry.id }}/borrar">Borrar esta lectura del historial</a></p>
+</section>
+
+{% if others %}
+<section>
+  <h3>Otras lecturas de este video</h3>
+  <ul>{% for o in others %}<li><a href="/historial/{{ o.id }}">{{ o.created_at | when }} · {{ "Detallado" if o.result.detail.value == "detallado" else "Breve" }} · {{ names[o.result.content.provider] }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

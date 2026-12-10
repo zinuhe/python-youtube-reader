@@ -32,10 +32,17 @@ class Settings(BaseSettings):
     google_daily_quota: int = Field(default=10_000, ge=0)
     # Top comments the Google provider asks for (one quota unit, up to 100).
     google_max_comments: int = Field(default=50, ge=1, le=100)
+    # A folder in the Obsidian vault where summaries are exported as notes; without it the page
+    # only offers to download the note.
+    obsidian_dir: Path | None = None
 
     @property
     def cache_dir(self) -> Path:
         return self.data_dir / "cache"
+
+    @property
+    def history_path(self) -> Path:
+        return self.data_dir / "history.db"
 
     def usage_path(self, provider: Provider) -> Path:
         return self.data_dir / f"usage-{provider.value}.json"

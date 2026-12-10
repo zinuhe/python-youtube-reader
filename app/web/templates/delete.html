@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Borrar · youtube-reader{% endblock %}
+{% block body %}
+<h2>¿Borrar esta lectura?</h2>
+<p><strong>{{ entry.result.content.info.title }}</strong><br>
+<span class="muted">{{ entry.created_at | when }} · {{ "Detallado" if entry.result.detail.value == "detallado" else "Breve" }} · {{ names[entry.result.content.provider] }}</span></p>
+<p>Se borra del historial y no se puede deshacer. {% if entry.obsidian_note %}La nota de Obsidian ({{ entry.obsidian_note }}) no se toca.{% endif %}</p>
+<form method="post" action="/historial/{{ entry.id }}/borrar" class="row">
+  <button type="submit" class="danger">Borrar</button>
+  <a href="/historial/{{ entry.id }}">Cancelar</a>
+</form>
+{% endblock %}

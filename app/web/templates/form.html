@@ -22,6 +22,24 @@
     {% endfor %}
   </fieldset>
 
+  <fieldset>
+    <legend>Nivel de detalle</legend>
+    {% for d in details %}
+    <label class="choice">
+      <input type="radio" name="detail" value="{{ d.value }}"{% if d == detail %} checked{% endif %}>
+      <span>
+        {% if d.value == "breve" %}
+        <strong>Breve</strong>
+        <small>Un párrafo, los puntos clave y los temas.</small>
+        {% else %}
+        <strong>Detallado</strong>
+        <small>Notas por capítulo (o por tema si el video no tiene capítulos), datos concretos como precios y medidas, lo que valora y lo que critica, y la conclusión. Tarda más; no gasta más.</small>
+        {% endif %}
+      </span>
+    </label>
+    {% endfor %}
+  </fieldset>
+
   <label class="check"><input type="checkbox" name="no_cache" value="1"> Ignorar la caché (vuelve a gastar)</label>
   <button type="submit">Leer el video</button>
 </form>

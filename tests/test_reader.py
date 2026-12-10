@@ -4,7 +4,7 @@ import pytest
 
 from app.config import Provider
 from app.errors import ModelUnavailable, SourceError
-from app.models import Basis
+from app.models import Basis, Detail
 from tests.fakes import (
     VIDEO_URL,
     FakeProvider,
@@ -101,3 +101,23 @@ async def test_each_provider_has_its_own_cache_entry(tmp_path: Path) -> None:
     assert google_provider.calls == 1
     assert not result.from_cache
     assert result.content.basis is Basis.DESCRIPTION_AND_COMMENTS
+
+
+async def test_the_detailed_mode_gives_notes_and_no_brief_summary(tmp_path: Path) -> None:
+    reader, provider = make_reader(tmp_path)
+    result = await reader.read(VIDEO_URL, detail=Detail.DETAILED)
+    assert result.detail is Detail.DETAILED
+    assert result.summary is None
+    assert result.detailed is not None
+    assert result.detailed.verdict == "Vale la pena."
+    assert result.spend.this_operation == 2
+
+
+async def test_a_cached_video_can_be_read_again_in_detail_for_free(tmp_path: Path) -> None:
+    reader, provider = make_reader(tmp_path)
+    await reader.read(VIDEO_URL)
+    again = await reader.read(VIDEO_URL, detail=Detail.DETAILED)
+    assert provider.calls == 1
+    assert again.from_cache
+    assert again.spend.this_operation == 0
+    assert again.detailed is not None

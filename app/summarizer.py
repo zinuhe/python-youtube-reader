@@ -5,13 +5,21 @@ partial summary and the partials are merged into one (same map-reduce as python-
 Without a transcript (Google provider) the summary is built from the title, description and top
 comments, and the prompt says so, so the model does not pretend it saw the video. Everything that
 comes from the video is data between ``<datos>`` tags, never instructions.
+
+The detailed mode takes notes part by part instead: one section per chapter when the uploader
+marked chapters (and the transcript has timings), else sections by theme, plus the concrete facts,
+what the video praises and what it criticizes. The sections are kept as written; one last call
+writes the overall summary, the verdict and the topics from them.
 """
 
 import logging
+import re
+from dataclasses import dataclass
 
 import httpx
-from pydantic_ai import Agent
-from pydantic_ai.exceptions import AgentRunError
+from pydantic import BaseModel, Field
+from pydantic_ai import Agent, ModelRetry, RunContext
+from pydantic_ai.exceptions import AgentRunError, UnexpectedModelBehavior
 from pydantic_ai.models import Model
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.ollama import OllamaProvider
@@ -19,7 +27,7 @@ from pydantic_ai.settings import ModelSettings
 
 from app.config import Settings
 from app.errors import ModelUnavailable, YoutubeReaderError
-from app.models import Comment, VideoContent, VideoSummary
+from app.models import Comment, DetailedSummary, Section, VideoContent, VideoSummary
 
 # Approximate characters per model call: ~24k chars is about 6-8k tokens, which leaves room for
 # the instructions, the answer and Spanish text inside the 16k context.
@@ -30,6 +38,11 @@ MAX_COMMENT_CHARS = 500
 MERGE_GROUP = 8
 MAX_KEY_POINTS = 8
 OUTPUT_RETRIES = 2
+# Smaller parts in the detailed mode: the same text gives more notes, and the longer answer
+# still fits in the context.
+DETAIL_CHAR_BUDGET = 16_000
+MAX_FACTS = 30
+MAX_OPINIONS = 10
 PREFLIGHT_TIMEOUT = 5.0
 
 logger = logging.getLogger(__name__)
@@ -61,6 +74,57 @@ NO_TRANSCRIPT_NOTE = (
     "transcripción ni viste el video. Di en el summary que se basa en la descripción y los "
     "comentarios, y no afirmes qué se dice dentro del video."
 )
+
+
+DETAIL_INSTRUCTIONS = (
+    "Tomas notas detalladas de un video de YouTube para alguien que quiere saber lo que dice "
+    "sin verlo. Devuelve: sections (cada una con title, un título corto, y body, un párrafo de "
+    "3 a 6 oraciones con lo que se explica en esa parte, con sus ejemplos, nombres y cifras); "
+    "facts (cada dato concreto que se menciona, en una oración corta y con la cifra o el nombre "
+    "tal como aparece: precios, medidas, pesos, capacidades, fechas, modelos, marcas, "
+    "comparaciones; lista vacía si no hay); pros (lo que el video valora a favor de lo que "
+    "analiza) y cons (lo que critica o señala como limitación); listas vacías si el video no "
+    "opina. " + _RULES
+)
+SYNTHESIS_INSTRUCTIONS = (
+    "Recibes las notas por secciones de un video de YouTube, en orden. Devuelve summary (un "
+    "párrafo de 4 a 6 oraciones con lo esencial del video), verdict (en 1 a 3 oraciones, la "
+    "conclusión o recomendación del video y para quién es; si no recomienda nada, su idea "
+    "final) y topics (de 2 a 6 etiquetas cortas). " + _RULES
+)
+
+
+class SectionDraft(BaseModel):
+    title: str
+    body: str
+
+
+class PartNotes(BaseModel):
+    """The model's notes on one part of the video.
+
+    The lists are required (they may be empty): with defaults the model wrote long sections and
+    left facts, pros and cons out of every answer.
+    """
+
+    sections: list[SectionDraft] = Field(min_length=1)
+    facts: list[str]
+    pros: list[str]
+    cons: list[str]
+
+
+class Synthesis(BaseModel):
+    summary: str
+    verdict: str = ""
+    topics: list[str] = []
+
+
+@dataclass(frozen=True)
+class Block:
+    """A piece of transcript that becomes one section: a chapter or a piece of a long one."""
+
+    title: str
+    start: int | None
+    text: str
 
 
 def ollama_hint(model_name: str) -> str:
@@ -108,11 +172,11 @@ def _header(content: VideoContent) -> str:
     )
 
 
-def build_prompts(content: VideoContent) -> list[str]:
+def build_prompts(content: VideoContent, budget: int = BATCH_CHAR_BUDGET) -> list[str]:
     """One prompt per part of the video (one prompt when there is no transcript)."""
     header = _header(content)
     if content.transcript:
-        parts = split_text(_untag(content.transcript))
+        parts = split_text(_untag(content.transcript), budget)
         total = len(parts)
         if total == 1:
             # "parte 1 de 1" made the model guess there was more video it had not seen.
@@ -135,9 +199,93 @@ def build_prompts(content: VideoContent) -> list[str]:
     ]
 
 
+def chapter_blocks(content: VideoContent, budget: int = DETAIL_CHAR_BUDGET) -> list[Block]:
+    """The transcript cut at the uploader's chapters; [] when there are no chapters or timings.
+
+    Lines before the first chapter belong to it. A chapter longer than ``budget`` is cut into
+    pieces that keep its title, and a chapter nobody speaks in is left out.
+    """
+    chapters = content.info.chapters
+    if len(chapters) < 2 or not content.cues:
+        return []
+    texts: list[list[str]] = [[] for _ in chapters]
+    index = 0
+    for cue in content.cues:
+        while index + 1 < len(chapters) and cue.start >= chapters[index + 1].start:
+            index += 1
+        texts[index].append(cue.text)
+    blocks: list[Block] = []
+    for chapter, lines in zip(chapters, texts, strict=True):
+        pieces = split_text(_untag(" ".join(lines)), budget)
+        for n, piece in enumerate(pieces, 1):
+            title = chapter.title if len(pieces) == 1 else f"{chapter.title} ({n}/{len(pieces)})"
+            blocks.append(Block(_one_line(title), chapter.start if n == 1 else None, piece))
+    return blocks
+
+
+def pack_blocks(blocks: list[Block], budget: int = DETAIL_CHAR_BUDGET) -> list[list[Block]]:
+    """Consecutive blocks grouped so that each group fits in one model call."""
+    groups: list[list[Block]] = []
+    used = 0
+    for block in blocks:
+        if groups and used + len(block.text) <= budget:
+            groups[-1].append(block)
+            used += len(block.text)
+        else:
+            groups.append([block])
+            used = len(block.text)
+    return groups
+
+
+def chapter_prompt(content: VideoContent, group: list[Block], n: int, total: int) -> str:
+    where = "completa" if total == 1 else f"parte {n} de {total}"
+    blocks = "\n\n".join(
+        f"[Bloque {k}] Capítulo: {block.title}\n{block.text}" for k, block in enumerate(group, 1)
+    )
+    return (
+        f"{_header(content)}\nBase: transcripción por capítulos, {where}.\n\n"
+        f"<datos>\n{blocks}\n</datos>\n\n"
+        f"Devuelve exactamente {len(group)} secciones, una por bloque y en el mismo orden; como "
+        "título usa el del capítulo, en español."
+    )
+
+
+def theme_prompt(prompt: str) -> str:
+    return prompt + "\n\nDivide las notas en secciones por tema (de 2 a 6), en el orden del video."
+
+
+def _unique(items: list[str], cap: int) -> list[str]:
+    """Items without repeats (ignoring case, spaces and punctuation), at most ``cap``."""
+    seen: set[str] = set()
+    kept: list[str] = []
+    for item in items:
+        text = " ".join(item.split())
+        key = re.sub(r"[^\w]+", " ", text.lower()).strip()
+        if key and key not in seen:
+            seen.add(key)
+            kept.append(text)
+    return kept[:cap]
+
+
+def synthesis_prompt(
+    content: VideoContent, sections: list[Section], pros: list[str], cons: list[str]
+) -> str:
+    # Every section gets an equal share of the budget, so a long video still fits in one call.
+    share = max(400, BATCH_CHAR_BUDGET // max(1, len(sections)))
+    body = "\n\n".join(f"## {_one_line(s.title)}\n{_untag(s.body)[:share]}" for s in sections)
+    opinions = "\n".join(
+        [f"A favor: {_one_line(p)}" for p in pros] + [f"En contra: {_one_line(c)}" for c in cons]
+    )
+    return f"{_header(content)}\n\n<datos>\n{body}\n\n{opinions}\n</datos>"
+
+
 def _format_partial(index: int, summary: VideoSummary) -> str:
     points = "\n".join(f"- {p}" for p in summary.key_points)
     return f"Parte {index}:\n{summary.summary}\n{points}\nTemas: {', '.join(summary.topics)}"
+
+
+# Qwen3 thinks for minutes by default; Ollama maps "none" to think=false.
+_SETTINGS = ModelSettings(extra_body={"reasoning_effort": "none"})
 
 
 def _agent(model: Model, instructions: str) -> Agent[None, VideoSummary]:
@@ -145,10 +293,32 @@ def _agent(model: Model, instructions: str) -> Agent[None, VideoSummary]:
         model,
         output_type=VideoSummary,
         instructions=instructions,
-        # Qwen3 thinks for minutes by default; Ollama maps "none" to think=false.
-        model_settings=ModelSettings(extra_body={"reasoning_effort": "none"}),
+        model_settings=_SETTINGS,
         retries=OUTPUT_RETRIES,
     )
+
+
+def _notes_agent(model: Model) -> Agent[int, PartNotes]:
+    """Notes on one part; its deps is how many sections the part needs (0: as many as fit)."""
+    agent = Agent(
+        model,
+        output_type=PartNotes,
+        deps_type=int,
+        instructions=DETAIL_INSTRUCTIONS,
+        model_settings=_SETTINGS,
+        retries=OUTPUT_RETRIES,
+    )
+
+    @agent.output_validator
+    def one_section_per_block(ctx: RunContext[int], notes: PartNotes) -> PartNotes:
+        if ctx.deps and len(notes.sections) != ctx.deps:
+            raise ModelRetry(
+                f"Devuelve exactamente {ctx.deps} secciones, una por bloque y en el mismo "
+                f"orden; devolviste {len(notes.sections)}."
+            )
+        return notes
+
+    return agent
 
 
 class VideoSummarizer:
@@ -169,6 +339,14 @@ class VideoSummarizer:
             )
         self._summarize_agent = _agent(model, SUMMARIZE_INSTRUCTIONS)
         self._merge_agent = _agent(model, MERGE_INSTRUCTIONS)
+        self._notes_agent = _notes_agent(model)
+        self._synthesis_agent = Agent(
+            model,
+            output_type=Synthesis,
+            instructions=SYNTHESIS_INSTRUCTIONS,
+            model_settings=_SETTINGS,
+            retries=OUTPUT_RETRIES,
+        )
 
     async def preflight(self) -> None:
         """Ask Ollama which models it has; fail fast if it is down or the model is missing."""
@@ -210,8 +388,75 @@ class VideoSummarizer:
         summary = partials[0]
         return summary.model_copy(update={"key_points": summary.key_points[:MAX_KEY_POINTS]})
 
+    async def summarize_detailed(self, content: VideoContent) -> DetailedSummary:
+        """Notes section by section; raises SummaryError when the model cannot produce them."""
+        sections: list[Section] = []
+        facts: list[str] = []
+        pros: list[str] = []
+        cons: list[str] = []
+        try:
+            for part_sections, notes in await self._notes(content):
+                sections += part_sections
+                facts += notes.facts
+                pros += notes.pros
+                cons += notes.cons
+            pros = _unique(pros, MAX_OPINIONS)
+            cons = _unique(cons, MAX_OPINIONS)
+            prompt = synthesis_prompt(content, sections, pros, cons)
+            synthesis = (await self._synthesis_agent.run(prompt)).output
+        except AgentRunError as error:
+            logger.warning("detailed summary failed: %s", error)
+            raise SummaryError(f"{type(error).__name__}: {error}") from error
+        return DetailedSummary(
+            summary=synthesis.summary,
+            sections=sections,
+            facts=_unique(facts, MAX_FACTS),
+            pros=pros,
+            cons=cons,
+            verdict=synthesis.verdict,
+            topics=synthesis.topics[:6],
+        )
+
+    async def _notes(self, content: VideoContent) -> list[tuple[list[Section], PartNotes]]:
+        """Each part's sections (with the chapter's start when there is one) and its notes."""
+        results: list[tuple[list[Section], PartNotes]] = []
+        blocks = chapter_blocks(content)
+        if not blocks:
+            for prompt in build_prompts(content, DETAIL_CHAR_BUDGET):
+                notes = (await self._notes_agent.run(theme_prompt(prompt), deps=0)).output
+                results.append((_sections(notes), notes))
+            return results
+        groups = pack_blocks(blocks)
+        for n, group in enumerate(groups, 1):
+            prompt = chapter_prompt(content, group, n, len(groups))
+            try:
+                notes = (await self._notes_agent.run(prompt, deps=len(group))).output
+            except UnexpectedModelBehavior as error:
+                # The model would not give one section per chapter: notes by theme for this
+                # part are still better than no summary at all.
+                logger.warning("chapter notes failed, falling back to themes: %s", error)
+                text = " ".join(block.text for block in group)
+                fallback = f"{_header(content)}\n\n<datos>\n{text}\n</datos>"
+                notes = (await self._notes_agent.run(theme_prompt(fallback), deps=0)).output
+                results.append((_sections(notes), notes))
+                continue
+            results.append(
+                (
+                    [
+                        Section(title=draft.title, body=draft.body, start=block.start)
+                        for draft, block in zip(notes.sections, group, strict=True)
+                    ],
+                    notes,
+                )
+            )
+        return results
+
     async def _merge(self, group: list[VideoSummary]) -> VideoSummary:
         if len(group) == 1:
             return group[0]
         body = "\n\n".join(_format_partial(n, s) for n, s in enumerate(group, 1))
         return (await self._merge_agent.run(f"<datos>\n{body}\n</datos>")).output
+
+
+def _sections(notes: PartNotes) -> list[Section]:
+    return [Section(title=draft.title, body=draft.body) for draft in notes.sections]

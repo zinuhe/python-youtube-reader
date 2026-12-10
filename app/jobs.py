@@ -1,17 +1,22 @@
-"""Reads that run in the background, so the page can show progress without JavaScript."""
+"""Reads that run in the background, so the page can show progress without JavaScript.
+
+Every finished read is kept in the history (summary or not); a failure to save it is logged and
+does not hide the result.
+"""
 
 import asyncio
 import logging
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from enum import StrEnum
 
 from app.config import Provider
 from app.errors import YoutubeReaderError
-from app.models import ReadResult
+from app.history import HistoryStore
+from app.models import Detail, ReadResult, VideoContent
 from app.reader import VideoReader
 from app.video_id import parse_video_id
 
@@ -36,25 +41,49 @@ class Job:
     id: str
     url: str
     provider: Provider
+    detail: Detail = Detail.BRIEF
     status: JobStatus = JobStatus.RUNNING
     result: ReadResult | None = None
     error: str | None = None
+    # The row the result was saved as in the history.
+    history_id: int | None = None
 
 
 class JobStore:
-    def __init__(self, factory: ReaderFactory, max_jobs: int = MAX_JOBS) -> None:
+    def __init__(
+        self, factory: ReaderFactory, history: HistoryStore, max_jobs: int = MAX_JOBS
+    ) -> None:
         self._factory = factory
+        self._history = history
         self._max_jobs = max_jobs
         self._jobs: dict[str, Job] = {}
         self._tasks: set[asyncio.Task[None]] = set()
 
-    def start(self, url: str, provider: Provider, use_cache: bool = True) -> Job:
+    def start(
+        self,
+        url: str,
+        provider: Provider,
+        use_cache: bool = True,
+        detail: Detail = Detail.BRIEF,
+    ) -> Job:
         """Start a read; raises ValueError at once for a link that is not a YouTube video."""
         parse_video_id(url)
+        job = self._new(url.strip(), provider, detail)
+        return self._launch(job, lambda reader: reader.read(job.url, use_cache, job.detail))
+
+    def start_again(self, content: VideoContent, detail: Detail) -> Job:
+        """Summarize a kept read again at ``detail``, without asking the provider."""
+        job = self._new(content.info.url, content.provider, detail)
+        return self._launch(job, lambda reader: reader.summarize_again(content, detail))
+
+    def _new(self, url: str, provider: Provider, detail: Detail) -> Job:
         self._forget_old()
-        job = Job(id=uuid.uuid4().hex, url=url.strip(), provider=provider)
+        job = Job(id=uuid.uuid4().hex, url=url, provider=provider, detail=detail)
         self._jobs[job.id] = job
-        task = asyncio.create_task(self._run(job, use_cache))
+        return job
+
+    def _launch(self, job: Job, work: Callable[[VideoReader], Awaitable[ReadResult]]) -> Job:
+        task = asyncio.create_task(self._run(job, work))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return job
@@ -66,10 +95,11 @@ class JobStore:
         """Wait until every running read has finished (used by tests)."""
         await asyncio.gather(*self._tasks)
 
-    async def _run(self, job: Job, use_cache: bool) -> None:
+    async def _run(self, job: Job, work: Callable[[VideoReader], Awaitable[ReadResult]]) -> None:
         try:
             async with self._factory(job.provider) as reader:
-                job.result = await reader.read(job.url, use_cache)
+                job.result = await work(reader)
+            job.history_id = await self._save(job.result)
             job.status = JobStatus.DONE
         except (YoutubeReaderError, ValueError) as error:
             job.error = str(error)
@@ -78,6 +108,13 @@ class JobStore:
             logger.exception("unexpected error reading %s", job.url)
             job.error = UNEXPECTED
             job.status = JobStatus.FAILED
+
+    async def _save(self, result: ReadResult) -> int | None:
+        try:
+            return await asyncio.to_thread(self._history.add, result)
+        except Exception:
+            logger.exception("could not save %s in the history", result.content.info.id)
+            return None
 
     def _forget_old(self) -> None:
         """Drop the oldest finished jobs once there are too many; running ones stay."""

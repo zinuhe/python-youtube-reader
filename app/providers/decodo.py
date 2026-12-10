@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from app.config import Provider
 from app.decodo import DecodoClient
 from app.errors import SourceError
-from app.models import VideoContent, VideoInfo
+from app.models import Chapter, Cue, VideoContent, VideoInfo
 from app.providers.base import VideoProvider
 from app.providers.google import WATCH_URL
 from app.usage import UsageLedger
@@ -65,6 +65,19 @@ def _thumbnail(thumbnails: object) -> str | None:
     return wide[0][1] if wide else max(options)[1]
 
 
+def _chapters(value: object) -> list[Chapter]:
+    """The uploader's chapters (``[{"start_time": 0, "title": "Intro"}, ...]``), in order."""
+    chapters: list[Chapter] = []
+    for item in value if isinstance(value, list) else []:
+        start = item.get("start_time") if isinstance(item, dict) else None
+        title = _text(item.get("title")) if isinstance(item, dict) else None
+        if isinstance(start, int | float) and not isinstance(start, bool) and start >= 0 and title:
+            chapters.append(Chapter(start=int(start), title=title))
+    chapters.sort(key=lambda c: c.start)
+    # One "chapter" is the whole video: it says nothing about how the video is divided.
+    return chapters if len(chapters) > 1 else []
+
+
 def _languages(meta: Mapping[str, object], key: str) -> list[str]:
     values = meta.get(key)
     return [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
@@ -96,6 +109,7 @@ def parse_metadata(video_id: str, content: object) -> tuple[VideoInfo, Mapping[s
         comment_count=_number(meta.get("comment_count")),
         duration=format_seconds(meta.get("duration")),
         thumbnail_url=_thumbnail(meta.get("thumbnails")),
+        chapters=_chapters(meta.get("chapters")),
     )
     return info, meta
 
@@ -119,38 +133,54 @@ def subtitle_request(video_id: str, meta: Mapping[str, object]) -> dict[str, obj
     return body
 
 
-def parse_transcript(content: object, language: str | None = None) -> str | None:
-    """The transcript text in a ``youtube_subtitles`` answer; None when it has no words."""
+def parse_cues(content: object, language: str | None = None) -> list[Cue]:
+    """The caption lines of a ``youtube_subtitles`` answer with their start; [] without words."""
     if isinstance(content, dict) and isinstance(content.get("results"), dict):
         content = content["results"]
     if not isinstance(content, dict):
-        return None
+        return []
     for origin in (_UPLOADED, _GENERATED):
         tracks = content.get(origin)
         if not isinstance(tracks, dict) or not tracks:
             continue
         track = tracks.get(language) if language in tracks else next(iter(tracks.values()))
-        text = _track_text(track)
-        if text:
-            return text
-    return None
+        cues = _track_cues(track)
+        if cues:
+            return cues
+    return []
 
 
-def _track_text(track: object) -> str | None:
+def parse_transcript(content: object, language: str | None = None) -> str | None:
+    """The transcript text in a ``youtube_subtitles`` answer; None when it has no words."""
+    return transcript_text(parse_cues(content, language))
+
+
+def transcript_text(cues: list[Cue]) -> str | None:
+    return " ".join(cue.text for cue in cues) or None
+
+
+def _track_cues(track: object) -> list[Cue]:
     # The segments of one event are pieces of the same line (automatic tracks split words and
     # carry their own spaces), but one event ends where the next begins with no space between.
     events = track.get("events") if isinstance(track, dict) else None
-    lines: list[str] = []
+    cues: list[Cue] = []
+    start = 0
     for event in events if isinstance(events, list) else []:
-        segs = event.get("segs") if isinstance(event, dict) else None
+        if not isinstance(event, dict):
+            continue
+        millis = event.get("tStartMs")
+        if isinstance(millis, int | float) and not isinstance(millis, bool) and millis >= 0:
+            start = int(millis) // 1000
+        segs = event.get("segs")
         pieces = [
             seg["utf8"]
             for seg in (segs if isinstance(segs, list) else [])
             if isinstance(seg, dict) and isinstance(seg.get("utf8"), str)
         ]
-        lines.append("".join(pieces))
-    text = " ".join(" ".join(lines).split())
-    return text or None
+        text = " ".join("".join(pieces).split())
+        if text:
+            cues.append(Cue(start=start, text=text))
+    return cues
 
 
 class DecodoProvider(VideoProvider):
@@ -168,7 +198,7 @@ class DecodoProvider(VideoProvider):
         spent = 1
         notes: list[str] = []
         complete = True
-        transcript: str | None = None
+        cues: list[Cue] = []
         request = subtitle_request(video_id, meta)
         if request is None:
             notes.append(_NO_TRANSCRIPT)
@@ -177,21 +207,21 @@ class DecodoProvider(VideoProvider):
                 content = await self._decodo.scrape(request)
                 spent += 1
                 language = request.get("language_code")
-                transcript = parse_transcript(
-                    content, language if isinstance(language, str) else None
-                )
+                cues = parse_cues(content, language if isinstance(language, str) else None)
             except SourceError as error:
                 complete = False
                 notes.append(f"No se pudo leer la transcripción ({error.message}).")
             else:
-                if transcript is None:
+                if not cues:
                     notes.append(_NO_TRANSCRIPT)
+        transcript = transcript_text(cues)
         if transcript is None:
             notes.append(_NO_COMMENTS)
         return VideoContent(
             provider=self.name,
             info=info,
             transcript=transcript,
+            cues=cues,
             spent=spent,
             complete=complete,
             notes=notes,

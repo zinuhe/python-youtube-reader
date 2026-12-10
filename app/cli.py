@@ -6,6 +6,7 @@ import uvicorn
 
 from app.config import Provider, get_settings
 from app.factory import make_ledger, open_reader
+from app.history import HistoryStore
 from app.reader import VideoReader
 from app.web.app import create_app
 
@@ -23,7 +24,9 @@ def web_command(
     def factory(provider: Provider) -> AbstractAsyncContextManager[VideoReader]:
         return open_reader(settings, provider)
 
-    uvicorn.run(create_app(factory), host=HOST, port=port, log_level="warning")
+    history = HistoryStore(settings.history_path)
+    app_ = create_app(factory, history, settings.obsidian_dir)
+    uvicorn.run(app_, host=HOST, port=port, log_level="warning")
 
 
 @app.command("usage")

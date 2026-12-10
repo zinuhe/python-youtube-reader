@@ -16,9 +16,10 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.config import Provider, Settings
 from app.errors import ModelUnavailable
-from app.models import Comment, VideoContent, VideoInfo
+from app.models import Comment, Language, VideoContent, VideoInfo
 from app.summarizer import (
     BATCH_CHAR_BUDGET,
+    LANGUAGES,
     MAX_KEY_POINTS,
     MERGE_GROUP,
     SummaryError,
@@ -261,3 +262,23 @@ async def test_preflight_is_skipped_for_an_injected_model() -> None:
         raise AssertionError("not called")
 
     await summarizer(fn).preflight()
+
+
+async def test_the_summary_is_asked_in_spanish_unless_another_language_is_chosen() -> None:
+    seen: list[str] = []
+
+    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        seen.append(info.instructions or "")
+        return answer(info, **summary("Resumen."))
+
+    reader = summarizer(fn)
+    await reader.summarize(content("short transcript"))
+    await reader.summarize(content("short transcript"), Language.ARABIC)
+    await reader.summarize(content("short transcript"), Language.CHINESE)
+    assert "Escribe todo en español" in seen[0]
+    assert "Escribe todo en árabe" in seen[1] and "باللغة العربية" in seen[1]
+    assert "Escribe todo en chino mandarín" in seen[2] and "简体中文" in seen[2]
+
+
+def test_every_language_has_a_name_and_a_request() -> None:
+    assert set(LANGUAGES) == set(Language)

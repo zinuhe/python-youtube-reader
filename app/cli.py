@@ -35,10 +35,10 @@ def usage_command() -> None:
     settings = get_settings()
     for provider in Provider:
         status = make_ledger(settings, provider).status()
-        unit = "peticiones" if provider is Provider.DECODO else "unidades"
+        unit = "requests" if provider is Provider.DECODO else "units"
         typer.echo(
-            f"{provider.value}: {status.billed} de {status.cap} {unit} ({status.period}); "
-            f"{status.failed} fallidas sin cobro; quedan {status.remaining}"
+            f"{provider.value}: {status.billed} of {status.cap} {unit} ({status.period}); "
+            f"{status.failed} failed, not billed; {status.remaining} left"
         )
 
 

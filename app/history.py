@@ -42,6 +42,11 @@ MIGRATIONS = [
     CREATE INDEX summaries_video ON summaries (video_id);
     CREATE INDEX summaries_created ON summaries (created_at);
     """,
+    # The levels got English names (the JSON keeps the old ones; ``Detail`` still reads them).
+    """
+    UPDATE summaries SET detail = CASE detail
+        WHEN 'breve' THEN 'brief' WHEN 'detallado' THEN 'detailed' ELSE detail END;
+    """,
 ]
 
 

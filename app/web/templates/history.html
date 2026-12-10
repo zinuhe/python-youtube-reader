@@ -1,24 +1,24 @@
 {% extends "base.html" %}
-{% block title %}Historial · youtube-reader{% endblock %}
+{% block title %}History · youtube-reader{% endblock %}
 {% block body %}
-<h2>Historial</h2>
-<form method="get" action="/historial" class="filters">
-  <label for="q">Buscar en títulos, canales y resúmenes</label>
+<h2>History</h2>
+<form method="get" action="/history" class="filters">
+  <label for="q">Search titles, channels and summaries</label>
   <input id="q" name="q" type="search" value="{{ q }}" maxlength="200">
   <div class="row">
-    <select name="provider" aria-label="Proveedor">
-      <option value="">Todos los proveedores</option>
+    <select name="provider" aria-label="Provider">
+      <option value="">All providers</option>
       {% for p in providers %}<option value="{{ p.value }}"{% if p == provider %} selected{% endif %}>{{ names[p] }}</option>{% endfor %}
     </select>
-    <select name="detail" aria-label="Nivel de detalle">
-      <option value="">Breves y detallados</option>
-      {% for d in details %}<option value="{{ d.value }}"{% if d == detail %} selected{% endif %}>{{ "Breves" if d.value == "breve" else "Detallados" }}</option>{% endfor %}
+    <select name="detail" aria-label="Level of detail">
+      <option value="">Brief and detailed</option>
+      {% for d in details %}<option value="{{ d.value }}"{% if d == detail %} selected{% endif %}>{{ levels[d] }}</option>{% endfor %}
     </select>
-    <button type="submit">Buscar</button>
+    <button type="submit">Search</button>
   </div>
 </form>
 
-<p class="muted">{{ found.total | num }} {{ "lectura" if found.total == 1 else "lecturas" }}{% if q or provider or detail %} con esos filtros{% endif %}.</p>
+<p class="muted">{{ found.total | num }} {{ "read" if found.total == 1 else "reads" }}{% if q or provider or detail %} match these filters{% endif %}.</p>
 {% if found.entries %}
 <ul class="entries">
   {% for e in found.entries %}
@@ -26,12 +26,12 @@
   <li>
     {% if info.thumbnail_url and info.thumbnail_url.startswith("https://") %}<img src="{{ info.thumbnail_url }}" alt="" width="120" loading="lazy">{% endif %}
     <div>
-      <a href="/historial/{{ e.id }}"><strong>{{ info.title }}</strong></a>
+      <a href="/history/{{ e.id }}"><strong>{{ info.title }}</strong></a>
       <p class="muted">
         {{ info.channel }}{% if info.duration %} · {{ info.duration }}{% endif %}<br>
-        {{ e.created_at | when }} · {{ "Detallado" if e.result.detail.value == "detallado" else "Breve" }} · {{ names[e.result.content.provider] }}
-        {% if not e.result.summary and not e.result.detailed %} · <span class="tag error">sin resumen</span>{% endif %}
-        {% if e.obsidian_note %} · <span class="tag">en Obsidian</span>{% endif %}
+        {{ e.created_at | when }} · {{ levels[e.result.detail] }} · {{ languages[e.result.language] }} · {{ names[e.result.content.provider] }}
+        {% if not e.result.summary and not e.result.detailed %} · <span class="tag error">no summary</span>{% endif %}
+        {% if e.obsidian_note %} · <span class="tag">in Obsidian</span>{% endif %}
       </p>
     </div>
   </li>
@@ -39,12 +39,12 @@
 </ul>
 {% if found.pages > 1 %}
 <nav class="pages">
-  {% if previous %}<a href="{{ previous }}">← Más nuevos</a>{% endif %}
-  <span class="muted">Página {{ found.page }} de {{ found.pages }}</span>
-  {% if following %}<a href="{{ following }}">Más viejos →</a>{% endif %}
+  {% if previous %}<a href="{{ previous }}">← Newer</a>{% endif %}
+  <span class="muted">Page {{ found.page }} of {{ found.pages }}</span>
+  {% if following %}<a href="{{ following }}">Older →</a>{% endif %}
 </nav>
 {% endif %}
 {% elif not (q or provider or detail) %}
-<p>Todavía no hay lecturas. <a href="/">Lee un video</a> y quedará aquí.</p>
+<p>No reads yet. <a href="/">Read a video</a> and it will show up here.</p>
 {% endif %}
 {% endblock %}

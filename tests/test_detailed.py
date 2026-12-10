@@ -14,7 +14,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from app.config import Provider, Settings
-from app.models import Chapter, Comment, Cue, VideoContent, VideoInfo
+from app.models import Chapter, Comment, Cue, Language, VideoContent, VideoInfo
 from app.summarizer import (
     DETAIL_CHAR_BUDGET,
     MAX_FACTS,
@@ -273,3 +273,22 @@ async def test_notes_without_the_lists_are_sent_back() -> None:
 
     result = await summarizer(fn).summarize_detailed(video(standard_cues(), CHAPTERS))
     assert result.facts == ["Cuesta 650 dólares."]
+
+
+async def test_every_call_asks_for_the_chosen_language() -> None:
+    instructions: list[str] = []
+    prompts: list[str] = []
+
+    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        instructions.append(info.instructions or "")
+        prompts.append(first_prompt(messages))
+        return notes(info, 3) if is_notes(info) else synthesis(info)
+
+    video_ = video(standard_cues(), CHAPTERS)
+    await summarizer(fn).summarize_detailed(video_, Language.FRENCH)
+    assert len(instructions) == 2
+    for text in instructions:
+        assert "Escribe todo en francés" in text
+        assert text.endswith("Rédige toute la réponse en français.")
+        assert "español" not in text
+    assert "título usa el del capítulo, en francés" in prompts[0]

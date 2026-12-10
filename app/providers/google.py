@@ -126,7 +126,7 @@ class _Units:
 
 class GoogleProvider(VideoProvider):
     name = Provider.GOOGLE
-    unit = "unidades de cuota"
+    unit = "quota units"
 
     def __init__(
         self,
@@ -170,10 +170,10 @@ class GoogleProvider(VideoProvider):
                 )
             )
         except _CommentsDisabled:
-            notes.append("Los comentarios están desactivados en este video.")
+            notes.append("Comments are turned off on this video.")
         except SourceError as error:
             complete = False
-            notes.append(f"No se pudieron leer los comentarios ({error.message}).")
+            notes.append(f"The comments could not be read ({error.message}).")
         return VideoContent(
             provider=self.name,
             info=info,

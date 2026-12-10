@@ -28,7 +28,7 @@ def test_summary_needs_a_key_point() -> None:
 def test_remaining_never_goes_below_zero() -> None:
     spend = Spend(
         provider=Provider.GOOGLE,
-        unit="unidades",
+        unit="units",
         this_operation=2,
         period_label="2026-12-09",
         period_total=10_002,

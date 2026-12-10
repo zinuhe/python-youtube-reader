@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% block head %}{% if job.status.value == "running" %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
 {% block body %}
-<p class="muted">{{ job.url }} · {{ names[job.provider] }}</p>
+<p class="muted">{{ job.url }} · {{ names[job.provider] }} · {{ levels[job.detail] }} · {{ languages[job.language] }}</p>
 {% if job.status.value == "running" %}
-<p class="notice">Trabajando… esta página se actualiza sola ({% if job.detail.value == "detallado" %}el resumen detallado tarda unos minutos{% else %}con un video largo tarda varios minutos{% endif %}).</p>
-<form method="post" action="/job/{{ job.id }}/parar">
-  <button type="submit" class="danger">Parar</button>
+<p class="notice">Working… this page refreshes itself ({% if job.detail.value == "detailed" %}a detailed summary takes a few minutes{% else %}a long video takes several minutes{% endif %}).</p>
+<form method="post" action="/job/{{ job.id }}/stop">
+  <button type="submit" class="danger">Stop</button>
 </form>
 {% elif job.status.value == "cancelled" %}
-<p class="notice" role="status">Se paró la lectura. No se guardó nada en el historial. Si el video ya se había leído, quedó en la caché: leerlo otra vez no vuelve a gastar.</p>
+<p class="notice" role="status">The read was stopped. Nothing was saved in the history. If the video had already been read, it is in the cache: reading it again does not spend again.</p>
 {% else %}
-<p class="notice error" role="alert">No se pudo leer el video: {{ job.error }}</p>
+<p class="notice error" role="alert">The video could not be read: {{ job.error }}</p>
 {% endif %}
-<p><a href="/">Leer otro video</a></p>
+<p><a href="/">Read another video</a></p>
 {% endblock %}

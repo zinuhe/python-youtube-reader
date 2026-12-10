@@ -23,10 +23,10 @@ def test_usage_lists_both_providers(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     make_ledger(settings, Provider.GOOGLE).record(3)
     result = runner.invoke(cli.app, ["usage"])
     assert result.exit_code == 0
-    assert f"decodo: 14 de 10000 peticiones ({utc_month()}); 1 fallidas sin cobro; quedan 9986" in (
+    assert f"decodo: 14 of 10000 requests ({utc_month()}); 1 failed, not billed; 9986 left" in (
         result.output
     )
-    assert f"google: 3 de 10000 unidades ({pacific_day()}); 0 fallidas sin cobro; quedan 9997" in (
+    assert f"google: 3 of 10000 units ({pacific_day()}); 0 failed, not billed; 9997 left" in (
         result.output
     )
 

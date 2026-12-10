@@ -1,9 +1,10 @@
 # python-youtube-reader
 
 Paste a YouTube link in a small local web page, pick where to read it from (**Decodo** or the
-**official Google API**), and get the video's data plus a summary in Spanish written by a local
+**official Google API**), and get the video's data plus a summary written by a local
 model (Ollama + PydanticAI), either brief or detailed (notes per chapter with their minute, the
-concrete facts, what the video praises and criticizes, and its verdict). After each read the page
+concrete facts, what the video praises and criticizes, and its verdict), in the language you choose
+(English, Chinese, Hindi, Spanish, French or Arabic; Spanish by default). After each read the page
 shows what the chosen provider spent. Every read is kept in a local history (SQLite) that can be
 searched, summarized again without spending, and exported as a note for Obsidian.
 
@@ -34,14 +35,16 @@ link -> video id -> Ollama check -> cache? -> provider reads the video -> local 
 ```
 
 1. `app/video_id.py` takes the 11-character id out of the link (`watch?v=`, `youtu.be`,
-   `shorts`, `embed`, `live`); anything else is refused with a message in Spanish.
+   `shorts`, `embed`, `live`); anything else is refused with a message.
 2. `app/reader.py` checks that Ollama is up **before** calling the provider, so a model that is
    down costs no quota.
 3. A cached read (7 days, per provider and video) is reused at no cost; otherwise the provider
    reads the video and what it spent is added to its local count.
 4. `app/summarizer.py` asks the local model for a typed summary (`VideoSummary`: a paragraph,
-   3 to 8 key points, a few topics), always in Spanish. A long transcript is cut into parts of
-   about 24 000 characters, each part is summarized, and the partial summaries are merged.
+   3 to 8 key points, a few topics) in the chosen language, whatever the video's. The
+   instructions are in Spanish; they name the language and end with the request written in that
+   language, which a 14B model follows more reliably. A long transcript is cut into parts of
+   about 24,000 characters, each part is summarized, and the partial summaries are merged.
    Anything that comes from the video (transcript, description, comments) is data between
    `<datos>` tags, never instructions, and the tags are stripped from it.
    The **detailed** mode (`DetailedSummary`) takes notes instead. When the uploader marked
@@ -49,7 +52,7 @@ link -> video id -> Ollama check -> cache? -> provider reads the video -> local 
    the model writes one section per chapter, each linked to its minute in the video; otherwise
    it writes sections by theme. Each part also gives the concrete facts (prices, measures,
    models), what the video praises and what it criticizes; a last call writes the overall
-   summary, the verdict and the topics from those notes. Parts are about 16 000 characters.
+   summary, the verdict and the topics from those notes. Parts are about 16,000 characters.
 5. `app/web/app.py` shows the video's data, the summary and the spend. A read runs in the
    background (`app/jobs.py`); the job page reloads itself every 3 seconds with a
    `<meta http-equiv="refresh">` until it is done.
@@ -65,7 +68,7 @@ link -> video id -> Ollama check -> cache? -> provider reads the video -> local 
 | Top comments | no | yes (up to 50, most relevant first) |
 | Summary built from | the full transcript | title, description and top comments |
 | Cost of one read | 2 requests (1 when the video has no transcript) | 2 quota units |
-| Counted against | monthly cap (default 10 000 requests) | daily quota (default 10 000 units; resets at midnight Pacific time) |
+| Counted against | monthly cap (default 10,000 requests) | daily quota (default 10,000 units; resets at midnight Pacific time) |
 | Needs | `YOUTUBE_READER_DECODO_KEY` | `YOUTUBE_READER_GOOGLE_API_KEY` |
 
 The result page says which basis the summary used. With Google the model is told it did not see
@@ -109,11 +112,11 @@ URLs or the HTML.
 
 - **Decodo** (`YOUTUBE_READER_DECODO_KEY`): the Web Data API key from your Decodo dashboard,
   the same one python-review-finder uses. It is sent as `Authorization: Bearer ...` to
-  `https://data.decodo.com` only. The free plan allows 10 000 requests a month.
+  `https://data.decodo.com` only. The free plan allows 10,000 requests a month.
 - **Google** (`YOUTUBE_READER_GOOGLE_API_KEY`): in the Google Cloud Console create a project,
   enable "YouTube Data API v3", then Credentials, Create credentials, API key, and restrict the
   key to that API. It is sent in the `x-goog-api-key` header, never in the URL. YouTube gives
-  each project 10 000 quota units a day by default; check your project's quota page.
+  each project 10,000 quota units a day by default; check your project's quota page.
 
 To check that the keys load without printing them:
 
@@ -128,21 +131,23 @@ To check that the keys load without printing them:
 .venv/bin/youtube-reader usage        # what each provider has used this period
 ```
 
-- The form takes the link, the provider (Decodo or API de Google), the level of detail (Breve or
-  Detallado) and "Ignorar la caché".
+- The form takes the link, the provider (Decodo or Google API), the level of detail (Brief or
+  Detailed), the language of the summary and "Ignore the cache".
+- The language costs nothing extra either, and an Arabic summary is shown right to left.
+  `qwen3:14b` writes English, Chinese, Spanish and French well; its Hindi and Arabic are weaker.
 - The detail level costs nothing extra: it uses the same read, so a cached video can be
   summarized again in detail for free. A detailed summary takes several minutes (about 5 for a
   15-minute video with `qwen3:14b-16k`).
 - A video read before chapters were supported has no line timings in the cache: its detailed
-  summary goes by theme. Tick "Ignorar la caché" once to get the chapters (that read spends).
+  summary goes by theme. Tick "Ignore the cache" once to get the chapters (that read spends).
 - The server listens on `127.0.0.1` only and refuses requests with another `Host`, POSTs from
   another `Origin` and forms larger than 4 KB.
-- A repeated link is served from the 7-day cache and costs nothing; tick "Ignorar la caché" to
+- A repeated link is served from the 7-day cache and costs nothing; tick "Ignore the cache" to
   read it again (and spend again).
 - A provider that fails (no key, cap reached, HTTP error, video private or removed) shows its
   short message on the job page. Nothing is cached for a failed read, and a read where only the
   comments or the transcript failed is shown but not cached, so it is tried again next time.
-- While a read runs, **Parar** stops it: the request to the provider or to Ollama is dropped and
+- While a read runs, **Stop** stops it: the request to the provider or to Ollama is dropped and
   nothing is saved in the history. If the provider had already answered, that read is in the
   cache, so reading the video again does not spend again.
 - The first model call is slow while Ollama loads `qwen3:14b-16k` into memory (it unloads after
@@ -154,26 +159,26 @@ Every finished read is saved in `~/.youtube-reader/history.db` (SQLite), also th
 summary failed. A row keeps the summary as it was shown and everything the provider read
 (transcript and timings included), so it outlives the 7-day cache.
 
-- **Historial** (top of every page, `/historial`): newest first, 25 per page, with a search box
+- **History** (top of every page, `/history`): newest first, 25 per page, with a search box
   (every word must appear in the title, the channel or the summary; case and accents ignored) and
   filters by provider and level of detail.
-- **An entry** (`/historial/<n>`) shows the summary and offers:
-  - **Resumir de nuevo**, brief or detailed, from what was kept: no request or quota unit is
-    spent, and the new summary is saved as a new entry. The other reads of the same video are
-    listed below.
-  - **Descargar la nota (.md)**: the summary as Markdown with front matter (`date`, `tags`,
-    `video`, `canal`, ...) and each chapter linked to its minute.
-  - **Crear nota en Obsidian**, when `YOUTUBE_READER_OBSIDIAN_DIR` names a folder of the vault:
-    the note is written there once, named `<title> - <level> <date>.md`. It is never
+- **An entry** (`/history/<n>`) shows the summary and offers:
+  - **Summarize again**, brief or detailed and in any of the languages, from what was kept: no
+    request or quota unit is spent, and the new summary is saved as a new entry. The other
+    reads of the same video are listed below.
+  - **Download the note (.md)**: the summary as Markdown with front matter (`date`, `tags`,
+    `video`, `channel`, `language`, ...) and each chapter linked to its minute.
+  - **Create note in Obsidian**, when `YOUTUBE_READER_OBSIDIAN_DIR` names a folder of the vault:
+    the note is written there once, named `<title> - <brief|detailed> <date>.md`. It is never
     overwritten (a second note gets ` (2)`), so what you edit in Obsidian is safe; the history
     remembers the file name.
-  - **Borrar**, after a confirmation page. It does not touch a note already exported.
+  - **Delete**, after a confirmation page. It does not touch a note already exported.
 - To start over, stop the server and delete `history.db`; to keep a copy, copy that file.
 
 ## Cost and limits
 
 - **Decodo:** every answered request counts toward the monthly cap
-  (`YOUTUBE_READER_DECODO_MONTHLY_CAP`, 10 000). A task Decodo cannot run (an answer without
+  (`YOUTUBE_READER_DECODO_MONTHLY_CAP`, 10,000). A task Decodo cannot run (an answer without
   content) is not billed, so it is counted apart as "failed". Before each call the provider stops
   if the cap would be exceeded.
 - **Google:** `videos.list` and `commentThreads.list` cost 1 unit each. Google counts at least
@@ -202,7 +207,7 @@ All of them are environment variables or lines in `.env`, with the `YOUTUBE_READ
 | `DECODO_MONTHLY_CAP` | `10000` | requests per month before Decodo reads stop |
 | `GOOGLE_DAILY_QUOTA` | `10000` | units per day before Google reads stop |
 | `GOOGLE_MAX_COMMENTS` | `50` | top comments requested (1 to 100, still 1 unit) |
-| `OBSIDIAN_DIR` | none | vault folder where "Crear nota en Obsidian" writes notes |
+| `OBSIDIAN_DIR` | none | vault folder where "Create note in Obsidian" writes notes |
 
 ## Project layout
 
@@ -233,7 +238,7 @@ app/
     app.py           FastAPI: form, job and result pages
     templates/       base, form, job, result, error (Jinja2, autoescaped)
     static/style.css light and dark theme, one column
-tests/               212 tests; fakes.py has the doubles shared by reader, jobs and web tests
+tests/               225 tests; fakes.py has the doubles shared by reader, jobs and web tests
 ```
 
 ## Development
@@ -272,14 +277,15 @@ tests/               212 tests; fakes.py has the doubles shared by reader, jobs 
 - **"HTTP 401" (Decodo):** the key is wrong or expired.
 - **"video not found (it may be private or removed)":** the provider returned no data for that
   id.
-- **"No se pudo generar el resumen":** the model answered badly or died; the video's data and the
-  spend are still shown. Read again (tick "Ignorar la caché" only if you also want to refetch).
-- **"Este video no tiene transcripción" (Decodo):** the video has no captions at all; the summary
+- **"The summary could not be written":** the model answered badly or died; the video's data and
+  the spend are still shown. Read again (tick "Ignore the cache" only if you also want to refetch).
+- **"This video has no transcript" (Decodo):** the video has no captions at all; the summary
   comes from the title and description and says so.
-- **"Los comentarios están desactivados" (Google):** the uploader turned comments off; the summary
-  uses the title and description only.
-- **The page stays on "Trabajando…":** a detailed summary or a long video takes minutes (one model call per part of
-  about 24 000 characters). The terminal where `youtube-reader web` runs shows errors.
+- **"Comments are turned off on this video" (Google):** the uploader turned comments off; the
+  summary uses the title and description only.
+- **The page stays on "Working…":** a detailed summary or a long video takes minutes (one model
+  call per part of about 24,000 characters); **Stop** ends it. The terminal where
+  `youtube-reader web` runs shows errors.
 - **`youtube-reader: command not found`:** run `.venv/bin/pip install -e .`, or use
   `.venv/bin/python -m app.cli web`.
 - **Port already in use:** `.venv/bin/youtube-reader web --port 8777`.

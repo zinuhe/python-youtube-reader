@@ -247,7 +247,7 @@ async def test_two_requests_are_counted_and_billed(tmp_path: Path) -> None:
     assert ledger.status().billed == 2
     spend = provider.spend(content.spent)
     assert (spend.this_operation, spend.period_total, spend.remaining) == (2, 2, 9_998)
-    assert spend.unit == "peticiones"
+    assert spend.unit == "requests"
 
 
 async def test_asks_for_the_generated_track_in_the_listed_language(tmp_path: Path) -> None:
@@ -297,8 +297,8 @@ async def test_no_transcript_skips_the_second_request(tmp_path: Path) -> None:
     assert content.basis is Basis.DESCRIPTION_AND_COMMENTS
     assert content.spent == 1
     assert content.complete
-    assert any("no tiene transcripción" in n for n in content.notes)
-    assert any("comentarios" in n for n in content.notes)
+    assert any("has no transcript" in n for n in content.notes)
+    assert any("comments" in n for n in content.notes)
     assert ledger.status().billed == 1
 
 

@@ -6,14 +6,14 @@ from urllib.parse import parse_qs, urlsplit
 _ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _HOSTS = {"youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com"}
 _PATH_PREFIXES = ("shorts", "embed", "live", "v")
-_BAD_LINK = "El link no parece ser de un video de YouTube."
+_BAD_LINK = "The link does not look like a YouTube video."
 
 
 def parse_video_id(url: str) -> str:
-    """The 11-character id of the video a link points to; ValueError (in Spanish) if none."""
+    """The 11-character id of the video a link points to; ValueError if none."""
     parts = urlsplit(url.strip())
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError("El link debe empezar con http:// o https://")
+        raise ValueError("The link must start with http:// or https://")
     host = parts.hostname.lower().removeprefix("www.")
     segments = [s for s in parts.path.split("/") if s]
     candidate: str | None = None

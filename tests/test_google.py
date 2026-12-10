@@ -161,7 +161,7 @@ async def test_disabled_comments_are_not_an_error(tmp_path: Path) -> None:
     content = await google.read(VIDEO_ID)
     assert content.comments == []
     assert content.complete
-    assert any("desactivados" in note for note in content.notes)
+    assert any("turned off" in note for note in content.notes)
     assert content.spent == 2
     assert ledger.status().billed == 2
 

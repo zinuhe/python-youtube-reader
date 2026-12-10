@@ -19,8 +19,24 @@ class Basis(StrEnum):
 class Detail(StrEnum):
     """How much the summary says: a short overview or notes section by section."""
 
-    BRIEF = "breve"
-    DETAILED = "detallado"
+    BRIEF = "brief"
+    DETAILED = "detailed"
+
+    @classmethod
+    def _missing_(cls, value: object) -> Detail | None:
+        # Reads saved before the interface was in English carry the Spanish names.
+        return {"breve": cls.BRIEF, "detallado": cls.DETAILED}.get(str(value))
+
+
+class Language(StrEnum):
+    """The language the summary is written in, whatever the video's; the six most spoken."""
+
+    ENGLISH = "en"
+    CHINESE = "zh"
+    HINDI = "hi"
+    SPANISH = "es"
+    FRENCH = "fr"
+    ARABIC = "ar"
 
 
 class Chapter(Frozen):
@@ -127,6 +143,8 @@ class Spend(Frozen):
 class ReadResult(Frozen):
     content: VideoContent
     detail: Detail = Detail.BRIEF
+    # Reads kept before the choice existed were all summarized in Spanish.
+    language: Language = Language.SPANISH
     # The one that matches ``detail``; neither when the model failed.
     summary: VideoSummary | None = None
     detailed: DetailedSummary | None = None

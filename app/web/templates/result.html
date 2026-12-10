@@ -3,18 +3,18 @@
 {% block body %}
 {% set spend = result.spend %}
 {% include "_summary.html" %}
-{% if job.history_id %}<p class="notice saved">Guardado en el historial: <a href="/historial/{{ job.history_id }}">abrir, volver a resumir o exportar a Obsidian</a>.</p>{% endif %}
+{% if job.history_id %}<p class="notice saved">Saved in the history: <a href="/history/{{ job.history_id }}">open it, summarize it again or export it to Obsidian</a>.</p>{% endif %}
 
 
 <section class="spend" aria-labelledby="spend-title">
-  <h3 id="spend-title">Gasto de {{ names[spend.provider] }}</h3>
+  <h3 id="spend-title">{{ names[spend.provider] }} usage</h3>
   <dl>
-    <dt>Esta operación</dt>
-    <dd>{{ spend.this_operation | num }} {{ spend.unit }}{% if result.from_history %} (resumido de nuevo desde el historial){% elif result.from_cache %} (salió de la caché){% endif %}</dd>
-    <dt>{% if spend.provider.value == "google" %}Hoy ({{ spend.period_label }}, hora del Pacífico){% else %}Este mes ({{ spend.period_label }}){% endif %}</dt>
-    <dd>{{ spend.period_total | num }} de {{ spend.cap | num }} · quedan {{ spend.remaining | num }}</dd>
+    <dt>This read</dt>
+    <dd>{{ spend.this_operation | num }} {{ units[spend.provider] }}{% if result.from_history %} (summarized again from the history){% elif result.from_cache %} (served from the cache){% endif %}</dd>
+    <dt>{% if spend.provider.value == "google" %}Today ({{ spend.period_label }}, Pacific time){% else %}This month ({{ spend.period_label }}){% endif %}</dt>
+    <dd>{{ spend.period_total | num }} of {{ spend.cap | num }} · {{ spend.remaining | num }} left</dd>
   </dl>
-  <p class="muted">Es un conteo local y aproximado; la cifra real está en {% if spend.provider.value == "google" %}Google Cloud Console{% else %}el panel de Decodo{% endif %}.</p>
+  <p class="muted">A local, approximate count; the real figure is in {% if spend.provider.value == "google" %}the Google Cloud Console{% else %}the Decodo dashboard{% endif %}.</p>
 </section>
-<p><a href="/">Leer otro video</a></p>
+<p><a href="/">Read another video</a></p>
 {% endblock %}

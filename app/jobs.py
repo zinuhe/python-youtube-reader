@@ -17,7 +17,7 @@ from enum import StrEnum
 from app.config import Provider
 from app.errors import YoutubeReaderError
 from app.history import HistoryStore
-from app.models import Detail, ReadResult, VideoContent
+from app.models import Detail, Language, ReadResult, VideoContent
 from app.reader import VideoReader
 from app.video_id import parse_video_id
 
@@ -28,7 +28,7 @@ ReaderFactory = Callable[[Provider], AbstractAsyncContextManager[VideoReader]]
 
 _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 MAX_JOBS = 50
-UNEXPECTED = "Error inesperado; revisa el registro de la terminal."
+UNEXPECTED = "Unexpected error; see the terminal's log."
 
 
 class JobStatus(StrEnum):
@@ -44,6 +44,7 @@ class Job:
     url: str
     provider: Provider
     detail: Detail = Detail.BRIEF
+    language: Language = Language.SPANISH
     status: JobStatus = JobStatus.RUNNING
     result: ReadResult | None = None
     error: str | None = None
@@ -67,20 +68,25 @@ class JobStore:
         provider: Provider,
         use_cache: bool = True,
         detail: Detail = Detail.BRIEF,
+        language: Language = Language.SPANISH,
     ) -> Job:
         """Start a read; raises ValueError at once for a link that is not a YouTube video."""
         parse_video_id(url)
-        job = self._new(url.strip(), provider, detail)
-        return self._launch(job, lambda reader: reader.read(job.url, use_cache, job.detail))
+        job = self._new(url.strip(), provider, detail, language)
+        return self._launch(
+            job, lambda reader: reader.read(job.url, use_cache, job.detail, job.language)
+        )
 
-    def start_again(self, content: VideoContent, detail: Detail) -> Job:
-        """Summarize a kept read again at ``detail``, without asking the provider."""
-        job = self._new(content.info.url, content.provider, detail)
-        return self._launch(job, lambda reader: reader.summarize_again(content, detail))
+    def start_again(
+        self, content: VideoContent, detail: Detail, language: Language = Language.SPANISH
+    ) -> Job:
+        """Summarize a kept read again at ``detail`` and ``language``, without the provider."""
+        job = self._new(content.info.url, content.provider, detail, language)
+        return self._launch(job, lambda reader: reader.summarize_again(content, detail, language))
 
-    def _new(self, url: str, provider: Provider, detail: Detail) -> Job:
+    def _new(self, url: str, provider: Provider, detail: Detail, language: Language) -> Job:
         self._forget_old()
-        job = Job(id=uuid.uuid4().hex, url=url, provider=provider, detail=detail)
+        job = Job(id=uuid.uuid4().hex, url=url, provider=provider, detail=detail, language=language)
         self._jobs[job.id] = job
         return job
 

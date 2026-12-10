@@ -3,7 +3,7 @@
 import logging
 
 from app.cache import FileCache
-from app.models import Detail, ReadResult, VideoContent
+from app.models import Detail, Language, ReadResult, VideoContent
 from app.providers.base import VideoProvider
 from app.summarizer import SummaryError, VideoSummarizer
 from app.video_id import parse_video_id
@@ -20,9 +20,13 @@ class VideoReader:
         self._cache = cache
 
     async def read(
-        self, url: str, use_cache: bool = True, detail: Detail = Detail.BRIEF
+        self,
+        url: str,
+        use_cache: bool = True,
+        detail: Detail = Detail.BRIEF,
+        language: Language = Language.SPANISH,
     ) -> ReadResult:
-        """Read and summarize the video at ``url``, briefly or section by section.
+        """Read and summarize the video at ``url``, briefly or section by section, in ``language``.
 
         Raises ValueError (a bad link), ModelUnavailable (Ollama down: checked first, so no
         quota is spent) or SourceError (the provider failed). A summary that fails does not lose
@@ -40,28 +44,40 @@ class VideoReader:
                 self._cache.put(content)
         spend = self._provider.spend(0 if from_cache else content.spent)
         return await self._summarize(
-            ReadResult(content=content, detail=detail, spend=spend, from_cache=from_cache)
+            ReadResult(
+                content=content,
+                detail=detail,
+                language=language,
+                spend=spend,
+                from_cache=from_cache,
+            )
         )
 
-    async def summarize_again(self, content: VideoContent, detail: Detail) -> ReadResult:
+    async def summarize_again(
+        self, content: VideoContent, detail: Detail, language: Language = Language.SPANISH
+    ) -> ReadResult:
         """Summarize what a past read kept, at ``detail``; the provider is not asked anything."""
         await self._summarizer.preflight()
         return await self._summarize(
             ReadResult(
-                content=content, detail=detail, spend=self._provider.spend(0), from_history=True
+                content=content,
+                detail=detail,
+                language=language,
+                spend=self._provider.spend(0),
+                from_history=True,
             )
         )
 
     async def _summarize(self, result: ReadResult) -> ReadResult:
-        content, detail = result.content, result.detail
+        content, detail, language = result.content, result.detail, result.language
         try:
             if detail is Detail.DETAILED:
-                detailed = await self._summarizer.summarize_detailed(content)
+                detailed = await self._summarizer.summarize_detailed(content, language)
                 return result.model_copy(update={"detailed": detailed})
-            summary = await self._summarizer.summarize(content)
+            summary = await self._summarizer.summarize(content, language)
             return result.model_copy(update={"summary": summary})
         except SummaryError as error:
             logger.warning("no summary for %s: %s", content.info.id, error)
             return result.model_copy(
-                update={"summary_error": "No se pudo generar el resumen. ¿Ollama está corriendo?"}
+                update={"summary_error": "The summary could not be written. Is Ollama running?"}
             )

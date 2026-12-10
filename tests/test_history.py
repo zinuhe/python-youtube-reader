@@ -7,6 +7,7 @@ from app.history import MIGRATIONS, HistoryStore, fold
 from app.models import (
     Detail,
     DetailedSummary,
+    Language,
     ReadResult,
     Section,
     Spend,
@@ -21,7 +22,7 @@ START = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 def spend(provider: Provider = Provider.DECODO) -> Spend:
     return Spend(
         provider=provider,
-        unit="peticiones",
+        unit="requests",
         this_operation=2,
         period_label="2026-12",
         period_total=8,
@@ -151,9 +152,9 @@ def test_other_reads_of_the_same_video(tmp_path: Path) -> None:
 def test_delete_and_mark_exported(tmp_path: Path) -> None:
     history = store(tmp_path)
     entry_id = history.add(brief())
-    history.mark_exported(entry_id, "A talk - breve 2026-12-10.md")
+    history.mark_exported(entry_id, "A talk - brief 2026-12-10.md")
     entry = history.get(entry_id)
-    assert entry is not None and entry.obsidian_note == "A talk - breve 2026-12-10.md"
+    assert entry is not None and entry.obsidian_note == "A talk - brief 2026-12-10.md"
     assert history.delete(entry_id)
     assert not history.delete(entry_id)
     assert history.get(entry_id) is None
@@ -169,3 +170,34 @@ def test_reopening_keeps_the_data_and_the_schema_version(tmp_path: Path) -> None
 
 def test_fold() -> None:
     assert fold("  Camión  ELÉCTRICO ñ ") == "camion electrico n"
+
+
+def test_reads_saved_with_the_spanish_level_names_still_open_and_filter(tmp_path: Path) -> None:
+    path = tmp_path / "history.db"
+    entry_id = HistoryStore(path).add(brief())
+    # Put the row back as the first version of the schema wrote it.
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "UPDATE summaries SET detail = 'breve',"
+            ' result = replace(result, \'"detail":"brief"\', \'"detail":"breve"\')'
+        )
+        db.execute("PRAGMA user_version = 1")
+    db.close()
+    history = HistoryStore(path)
+    entry = history.get(entry_id)
+    assert entry is not None and entry.result.detail is Detail.BRIEF
+    assert history.search(detail=Detail.BRIEF).total == 1
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == len(MIGRATIONS)
+    db.close()
+
+
+def test_a_read_kept_before_languages_existed_is_in_spanish(tmp_path: Path) -> None:
+    path = tmp_path / "history.db"
+    history = HistoryStore(path)
+    entry_id = history.add(brief().model_copy(update={"language": Language.ARABIC}))
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE summaries SET result = replace(result, ',\"language\":\"ar\"', '')")
+    db.close()
+    entry = history.get(entry_id)
+    assert entry is not None and entry.result.language is Language.SPANISH

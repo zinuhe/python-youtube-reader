@@ -45,7 +45,7 @@ def make_content(provider: Provider = Provider.DECODO, spent: int = 2) -> VideoC
 class FakeProvider(VideoProvider):
     """Reads a canned video, counts the units like a real provider and can fail on demand."""
 
-    unit = "peticiones"
+    unit = "requests"
 
     def __init__(
         self,
@@ -93,6 +93,18 @@ def good_model(summary: str = "Es una charla.", text: str = "") -> FunctionModel
         else:
             output = {"summary": summary, "key_points": ["Uno", "Dos"], "topics": ["tema"]}
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, json.dumps(output))])
+
+    return FunctionModel(fn)
+
+
+def recording_model(instructions: list[str]) -> FunctionModel:
+    """``good_model`` that also keeps the instructions of every call."""
+    inner = good_model().function
+    assert inner is not None
+
+    def fn(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        instructions.append(info.instructions or "")
+        return inner(messages, info)  # type: ignore[return-value]
 
     return FunctionModel(fn)
 

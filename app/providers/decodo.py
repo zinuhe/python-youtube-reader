@@ -21,8 +21,10 @@ from app.usage import UsageLedger
 _PREFERRED_LANGUAGES = ("es", "en")
 _UPLOADED = "uploader_provided"
 _GENERATED = "auto_generated"
-_NO_TRANSCRIPT = "Este video no tiene transcripción; el resumen sale del título y la descripción."
-_NO_COMMENTS = "Decodo no entrega comentarios."
+_NO_TRANSCRIPT = (
+    "This video has no transcript; the summary comes from the title and the description."
+)
+_NO_COMMENTS = "Decodo does not return comments."
 
 
 def _number(value: object) -> int | None:
@@ -185,7 +187,7 @@ def _track_cues(track: object) -> list[Cue]:
 
 class DecodoProvider(VideoProvider):
     name = Provider.DECODO
-    unit = "peticiones"
+    unit = "requests"
 
     def __init__(self, decodo: DecodoClient, ledger: UsageLedger) -> None:
         super().__init__(ledger)
@@ -210,7 +212,7 @@ class DecodoProvider(VideoProvider):
                 cues = parse_cues(content, language if isinstance(language, str) else None)
             except SourceError as error:
                 complete = False
-                notes.append(f"No se pudo leer la transcripción ({error.message}).")
+                notes.append(f"The transcript could not be read ({error.message}).")
             else:
                 if not cues:
                     notes.append(_NO_TRANSCRIPT)

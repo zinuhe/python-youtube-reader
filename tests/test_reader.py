@@ -4,7 +4,7 @@ import pytest
 
 from app.config import Provider
 from app.errors import ModelUnavailable, SourceError
-from app.models import Basis, Detail
+from app.models import Basis, Detail, Language
 from tests.fakes import (
     VIDEO_URL,
     FakeProvider,
@@ -12,6 +12,7 @@ from tests.fakes import (
     make_content,
     make_ledger,
     make_reader,
+    recording_model,
 )
 
 
@@ -121,3 +122,17 @@ async def test_a_cached_video_can_be_read_again_in_detail_for_free(tmp_path: Pat
     assert again.from_cache
     assert again.spend.this_operation == 0
     assert again.detailed is not None
+
+
+async def test_the_summary_is_written_in_the_chosen_language(tmp_path: Path) -> None:
+    seen: list[str] = []
+    reader, _ = make_reader(tmp_path, model=recording_model(seen))
+    first = await reader.read(VIDEO_URL)
+    assert first.language is Language.SPANISH
+    assert "Escribe todo en español" in seen[-1]
+    hindi = await reader.read(VIDEO_URL, detail=Detail.DETAILED, language=Language.HINDI)
+    assert hindi.language is Language.HINDI
+    assert "Escribe todo en hindi" in seen[-1]
+    again = await reader.summarize_again(first.content, Detail.BRIEF, Language.ENGLISH)
+    assert again.language is Language.ENGLISH
+    assert seen[-1].endswith("Write the whole answer in English.")

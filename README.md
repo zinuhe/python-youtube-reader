@@ -82,7 +82,7 @@ minutes.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[YouTube link] --> B{Ollama up?}
     B -- no --> X[Stop: nothing spent]
     B -- yes --> C{In the 7-day cache?}

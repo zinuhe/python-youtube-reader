@@ -4,6 +4,11 @@
 <p class="muted">{{ job.url }} · {{ names[job.provider] }}</p>
 {% if job.status.value == "running" %}
 <p class="notice">Trabajando… esta página se actualiza sola ({% if job.detail.value == "detallado" %}el resumen detallado tarda unos minutos{% else %}con un video largo tarda varios minutos{% endif %}).</p>
+<form method="post" action="/job/{{ job.id }}/parar">
+  <button type="submit" class="danger">Parar</button>
+</form>
+{% elif job.status.value == "cancelled" %}
+<p class="notice" role="status">Se paró la lectura. No se guardó nada en el historial. Si el video ya se había leído, quedó en la caché: leerlo otra vez no vuelve a gastar.</p>
 {% else %}
 <p class="notice error" role="alert">No se pudo leer el video: {{ job.error }}</p>
 {% endif %}

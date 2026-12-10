@@ -1,7 +1,8 @@
 """Reads that run in the background, so the page can show progress without JavaScript.
 
 Every finished read is kept in the history (summary or not); a failure to save it is logged and
-does not hide the result.
+does not hide the result. A running read can be stopped: its task is cancelled, which closes the
+connection to the provider or to Ollama (Ollama stops generating when the client goes away).
 """
 
 import asyncio
@@ -34,6 +35,7 @@ class JobStatus(StrEnum):
     RUNNING = "running"
     DONE = "done"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 @dataclass
@@ -57,7 +59,7 @@ class JobStore:
         self._history = history
         self._max_jobs = max_jobs
         self._jobs: dict[str, Job] = {}
-        self._tasks: set[asyncio.Task[None]] = set()
+        self._tasks: dict[str, asyncio.Task[None]] = {}
 
     def start(
         self,
@@ -84,8 +86,18 @@ class JobStore:
 
     def _launch(self, job: Job, work: Callable[[VideoReader], Awaitable[ReadResult]]) -> Job:
         task = asyncio.create_task(self._run(job, work))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        self._tasks[job.id] = task
+        task.add_done_callback(lambda _: self._tasks.pop(job.id, None))
+        return job
+
+    def cancel(self, job_id: str) -> Job | None:
+        """Stop a running read; a finished one is left as it is. None if there is no such job."""
+        job = self.get(job_id)
+        task = self._tasks.get(job_id)
+        # cancel() is False when the task has just finished: then its result stands. Marked now,
+        # so the page shows it at once, before the task has unwound.
+        if job is not None and job.status is JobStatus.RUNNING and task and task.cancel():
+            job.status = JobStatus.CANCELLED
         return job
 
     def get(self, job_id: str) -> Job | None:
@@ -93,7 +105,7 @@ class JobStore:
 
     async def join(self) -> None:
         """Wait until every running read has finished (used by tests)."""
-        await asyncio.gather(*self._tasks)
+        await asyncio.gather(*self._tasks.values(), return_exceptions=True)
 
     async def _run(self, job: Job, work: Callable[[VideoReader], Awaitable[ReadResult]]) -> None:
         try:
@@ -101,6 +113,9 @@ class JobStore:
                 job.result = await work(reader)
             job.history_id = await self._save(job.result)
             job.status = JobStatus.DONE
+        except asyncio.CancelledError:
+            job.status = JobStatus.CANCELLED
+            raise
         except (YoutubeReaderError, ValueError) as error:
             job.error = str(error)
             job.status = JobStatus.FAILED

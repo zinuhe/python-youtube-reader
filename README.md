@@ -142,6 +142,9 @@ To check that the keys load without printing them:
 - A provider that fails (no key, cap reached, HTTP error, video private or removed) shows its
   short message on the job page. Nothing is cached for a failed read, and a read where only the
   comments or the transcript failed is shown but not cached, so it is tried again next time.
+- While a read runs, **Parar** stops it: the request to the provider or to Ollama is dropped and
+  nothing is saved in the history. If the provider had already answered, that read is in the
+  cache, so reading the video again does not spend again.
 - The first model call is slow while Ollama loads `qwen3:14b-16k` into memory (it unloads after
   5 idle minutes).
 
@@ -230,7 +233,7 @@ app/
     app.py           FastAPI: form, job and result pages
     templates/       base, form, job, result, error (Jinja2, autoescaped)
     static/style.css light and dark theme, one column
-tests/               208 tests; fakes.py has the doubles shared by reader, jobs and web tests
+tests/               212 tests; fakes.py has the doubles shared by reader, jobs and web tests
 ```
 
 ## Development

@@ -371,3 +371,32 @@ def test_the_history_escapes_what_comes_from_the_video(tmp_path: Path) -> None:
             text = client.get(page).text
             assert "<script>" not in text
             assert "&lt;script&gt;" in text
+
+
+def test_a_running_read_has_a_stop_button_that_stops_it(tmp_path: Path) -> None:
+    reader, provider = make_reader(tmp_path)
+
+    @asynccontextmanager
+    async def slow(_: Provider) -> AsyncIterator[VideoReader]:
+        await asyncio.sleep(5)
+        yield reader
+
+    with client_for(slow) as client:
+        location = start(client)
+        text = client.get(location).text
+        assert f'action="{location}/parar"' in text
+        response = client.post(f"{location}/parar")
+        assert response.status_code == 303
+        text = client.get(location).text
+        assert "Se paró la lectura" in text
+        assert 'http-equiv="refresh"' not in text
+        assert "Parar</button>" not in text
+        assert provider.calls == 0
+        assert "0 lecturas" in client.get("/historial").text
+
+
+def test_stopping_needs_a_known_job_and_the_same_origin(client: TestClient) -> None:
+    assert client.post(f"/job/{'0' * 32}/parar").status_code == 404
+    location = start(client)
+    evil = {"Origin": "https://evil.example"}
+    assert client.post(f"{location}/parar", headers=evil).status_code == 403

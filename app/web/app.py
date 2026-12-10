@@ -125,6 +125,14 @@ def create_app(
             return page(request, "result.html", job=job, result=job.result)
         return page(request, "job.html", job=job, refresh=REFRESH_SECONDS)
 
+    @app.post("/job/{job_id}/parar", response_model=None)
+    async def stop_job(request: Request, job_id: str) -> RedirectResponse:
+        check_post(request)
+        job = store.cancel(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="No encontrado.")
+        return RedirectResponse(f"/job/{job.id}", status_code=303)
+
     @app.get("/historial", response_class=HTMLResponse)
     async def history_page(
         request: Request,

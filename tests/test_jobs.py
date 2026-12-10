@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -136,3 +137,40 @@ async def test_summarizing_again_does_not_ask_the_provider(tmp_path: Path) -> No
     assert again.result.detailed is not None
     assert again.result.spend.this_operation == 0
     assert again.history_id is not None and again.history_id != first.history_id
+
+
+def slow_factory(tmp_path: Path, provider: FakeProvider | None = None):  # type: ignore[no-untyped-def]
+    inner = fake_factory(tmp_path, provider)
+
+    @asynccontextmanager
+    async def factory(chosen: Provider) -> AsyncIterator[VideoReader]:
+        await asyncio.sleep(5)
+        async with inner(chosen) as reader:
+            yield reader
+
+    return factory
+
+
+async def test_a_running_read_can_be_stopped(tmp_path: Path) -> None:
+    history = make_history(tmp_path)
+    provider = FakeProvider(make_ledger(tmp_path))
+    store = JobStore(slow_factory(tmp_path, provider), history)
+    job = store.start(VIDEO_URL, Provider.DECODO)
+    await asyncio.sleep(0)
+    assert store.cancel(job.id) is job
+    assert job.status is JobStatus.CANCELLED
+    await asyncio.wait_for(store.join(), timeout=1)
+    assert job.status is JobStatus.CANCELLED
+    assert job.result is None
+    assert provider.calls == 0
+    assert history.search().total == 0
+
+
+async def test_stopping_a_finished_or_unknown_job_changes_nothing(tmp_path: Path) -> None:
+    store = JobStore(fake_factory(tmp_path), make_history(tmp_path))
+    job = store.start(VIDEO_URL, Provider.DECODO)
+    await store.join()
+    assert store.cancel(job.id) is job
+    assert job.status is JobStatus.DONE
+    assert store.cancel("0" * 32) is None
+    assert store.cancel("../x") is None
